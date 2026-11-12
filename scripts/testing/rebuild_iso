@@ -5,7 +5,6 @@
 # This script is used to cleanly rebuild boot.iso from the current
 # checked out branch.
 #
-# ask for sudo now, so we have it when we get to the image build
 set -eu
 
 help() {
@@ -18,7 +17,7 @@ artifacts.
 
 Usage:
   Start the build process:
-    $0 [options]
+    sudo $0 [options]
 
 Options:
  -h, --help                         Print this help
@@ -74,13 +73,16 @@ if [ "$BUILD_TARGET" = "live" ] && [ "$WEBUI_BOOT_ISO" = "1" ]; then
     exit 1
 fi
 
+if [ "$EUID" -ne 0 ]; then
+    echo "error: run the entire ISO rebuild as root: sudo $0 [options]" >&2
+    exit 1
+fi
+
 if [ -n "$REMOTE_PIN" ] && ! command -v mkksiso >/dev/null; then
     echo "error: mkksiso tool not found, please install the lorax package first." >&2
     exit 1
 fi
 
-echo "warming up sudo!"
-sudo true
 # remove any previous package and relevant iso artifacts
 rm -rf result/build/
 rm -f ${BOOT_ISO}
@@ -92,6 +94,9 @@ git rev-parse HEAD > ${BOOT_ISO_GIT_REVISION}
 
 # build the anaconda rpms
 make -f ./Makefile.am container-rpms-scratch
+
+# The ISO builder uses the RPM directory's ownership for its output.
+chown --reference=. result "$PACKAGES_DIR"
 
 # copy additional web UI packages
 for i in $COPY_RPMS; do
