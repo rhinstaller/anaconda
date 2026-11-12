@@ -176,12 +176,12 @@ This should take about 15 minutes on modern hardware.
 
 To build a plain or Web UI boot.iso, run::
 
-  ./scripts/testing/rebuild_iso
-  ./scripts/testing/rebuild_iso --webui
+  sudo ./scripts/testing/rebuild_iso
+  sudo ./scripts/testing/rebuild_iso --webui
 
 For remote Web UI access, use ``--remote PIN``, which implies ``--webui``::
 
-  ./scripts/testing/rebuild_iso --remote 'my-access-pin'
+  sudo ./scripts/testing/rebuild_iso --remote 'my-access-pin'
 
 Remote mode requires ``mkksiso`` from the host's ``lorax`` package. It adds
 ``inst.webui.remote inst.webui.remote.pin=PIN`` to the existing boot entries.
@@ -199,7 +199,7 @@ This should take a couple seconds on modern hardware.
 
 For the most common use case ("I have changed the Anaconda source and want to see what it does.") just do this:
 
-1. run ``scripts/testing/rebuild_iso`` first, this creates ``result/iso/boot.iso``
+1. run ``sudo ./scripts/testing/rebuild_iso`` first, this creates ``result/iso/boot.iso``
 2. change the Anaconda source code
 3. run ``scripts/testing/update_iso`` which creates the ``result/iso/updated_boot.iso``
 4. start the ``result/iso/updated_boot.iso`` in a VM or on bare metal
