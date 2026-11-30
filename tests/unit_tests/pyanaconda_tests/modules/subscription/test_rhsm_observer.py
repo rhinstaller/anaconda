@@ -18,6 +18,7 @@
 # Red Hat Author(s): Martin Kolman <mkolman@redhat.com>
 #
 
+import errno
 import unittest
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -27,7 +28,10 @@ from dasbus.typing import Str, get_variant
 
 from pyanaconda.core.constants import RHSM_SERVICE_TIMEOUT
 from pyanaconda.modules.subscription.initialization import StartRHSMTask
-from pyanaconda.modules.subscription.rhsm_observer import RHSMObserver
+from pyanaconda.modules.subscription.rhsm_observer import (
+    RHSMObserver,
+    install_media_has_io_error,
+)
 from tests.unit_tests.pyanaconda_tests import patch_system_dbus_get_proxy
 
 
@@ -268,8 +272,12 @@ class RHSMObserverTestCase(unittest.TestCase):
         # check that the startup check method was called
         startup_check_method.assert_called_once_with(RHSM_SERVICE_TIMEOUT)
 
+    @patch(
+        "pyanaconda.modules.subscription.rhsm_observer.install_media_has_io_error",
+        return_value=False,
+    )
     @patch_system_dbus_get_proxy
-    def test_service_not_available_failure(self, get_proxy):
+    def test_service_not_available_failure(self, get_proxy, media_io_error):
         """Test that RHSMObserver checks service startup status and fails."""
 
         startup_check_method = Mock()
@@ -280,10 +288,60 @@ class RHSMObserverTestCase(unittest.TestCase):
         self._setup_observer(observer)
         self._make_service_unavailable(observer)
         # DBusObserverError should be raise
-        with pytest.raises(DBusObserverError):
+        with pytest.raises(DBusObserverError, match="The RHSM DBus API is not available"):
             observer.get_proxy("BAZ")
         # the observer should raise the exception before trying to get a proxy
         get_proxy.assert_not_called()
+        media_io_error.assert_called_once_with()
 
         # check that the startup check method was called
         startup_check_method.assert_called_once_with(RHSM_SERVICE_TIMEOUT)
+
+    @patch(
+        "pyanaconda.modules.subscription.rhsm_observer.install_media_has_io_error",
+        return_value=True,
+    )
+    @patch_system_dbus_get_proxy
+    def test_service_not_available_media_io_error(self, get_proxy, media_io_error):
+        """A media I/O error should not be reported as a missing RHSM API."""
+
+        startup_check_method = Mock()
+        startup_check_method.return_value = False
+        observer = RHSMObserver(startup_check_method)
+
+        self._setup_observer(observer)
+        self._make_service_unavailable(observer)
+
+        with pytest.raises(DBusObserverError, match="I/O error"):
+            observer.get_proxy("BAZ")
+
+        get_proxy.assert_not_called()
+        media_io_error.assert_called_once_with()
+        startup_check_method.assert_called_once_with(RHSM_SERVICE_TIMEOUT)
+
+
+class InstallMediaIOErrorTestCase(unittest.TestCase):
+    """Detection of I/O errors on the installation image."""
+
+    def test_eio_while_reading_the_image(self):
+        io_error = OSError(errno.EIO, "Input/output error")
+        with patch("builtins.open", side_effect=io_error):
+            assert install_media_has_io_error()
+
+    @patch("pyanaconda.modules.subscription.rhsm_observer.execWithCapture")
+    def test_kernel_journal(self, exec_capture):
+        samples = (
+            ("blk_update_request: I/O error, dev sr0, sector 2048\n", True),
+            ("SQUASHFS error: Unable to read data cache entry\n", True),
+            ("rhsm.service: start operation timed out. Terminating.\n", False),
+        )
+        for text, expected in samples:
+            exec_capture.reset_mock()
+            exec_capture.return_value = text
+            assert install_media_has_io_error() is expected
+
+        exec_capture.assert_called_with(
+            "journalctl",
+            ["-k", "-b", "-n", "200", "--no-pager", "-o", "cat"],
+            log_output=False,
+        )
