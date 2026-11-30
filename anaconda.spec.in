@@ -426,6 +426,17 @@ desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{buildroot}%{_d
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Mon Nov 30 2026 Katerina Koukiou <kkoukiou@redhat.com> - 34.25.7.21-1
+- dracut: append anchor certs to CA bundle in initramfs (rvykydal)
+  Resolves: RHEL-77153
+- security: add --type support for %%certificate section (rvykydal)
+  Resolves: RHEL-77153
+- Fix exec permission of anaconda-import-intiramfs-certs script (rvykydal)
+  Related: RHEL-77153
+- fix: Tear down sysroot rbind mount on hardware to prevent iSCSI data
+  corruption (kkoukiou)
+  Resolves: RHEL-223569
+
 * Fri Oct 16 2026 Katerina Koukiou <kkoukiou@redhat.com> - 34.25.7.20-1
 - Wait for network when downloading Satellite provisioning script (abjo25)
   Resolves: RHEL-282587
