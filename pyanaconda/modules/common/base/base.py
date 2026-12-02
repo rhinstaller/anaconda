@@ -26,7 +26,6 @@ from locale import LC_ALL, setlocale
 from pykickstart.errors import KickstartError, KickstartParseWarning
 
 from pyanaconda.anaconda_loggers import get_module_logger
-from pyanaconda.core.dbus import DBus
 from pyanaconda.core.glib import create_main_loop
 from pyanaconda.core.kickstart.specification import (
     KickstartSpecificationHandler,
@@ -110,13 +109,9 @@ class Service(BaseModule):
         log.debug("Start the loop.")
         self._loop.run()
 
-    def _deferred_stop(self):
-        DBus.disconnect()
-        self.loop.quit()
-
     def stop(self):
         """Stop the loop."""
-        Timer().timeout_sec(1, self._deferred_stop)
+        Timer().timeout_sec(1, self.loop.quit)
 
     def set_locale(self, locale):
         """Set the locale for the module.
