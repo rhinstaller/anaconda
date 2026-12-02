@@ -89,7 +89,8 @@ class ModuleManager:
             if not observer.is_service_available:
                 continue
 
-            # Call synchronously, because we need to wait for the
-            # modules to quit before the boss can quit itself.
+            # Call synchronously, so the modules handle the request
+            # before the boss quits itself. The modules quit their
+            # loops shortly afterwards.
             observer.proxy.Quit()
             log.debug("%s has quit.", observer)
