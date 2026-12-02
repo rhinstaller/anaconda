@@ -63,6 +63,9 @@ from pykickstart.constants import KS_SCRIPT_ONERROR
 
 _child_env = {}
 
+# How many mounts stacked on conf.target.system_root we try to unmount.
+_MAX_SYSROOT_UNMOUNTS = 5
+
 
 def setenv(name, value):
     """ Set an environment variable to be used by child processes.
@@ -99,6 +102,15 @@ def set_system_root(path):
 
     If the given path is None, then conf.target.system_root is only unmounted.
 
+    The rbind is stacked on top of a private bind mount of conf.target.system_root
+    to itself. Without it, the rbind would propagate into the mount namespaces of
+    services started earlier (NetworkManager, systemd-logind, chronyd, ...), and
+    the copies there would not go away when we unmount conf.target.system_root,
+    because we have to make it private first (otherwise unmounting it would also
+    unmount the corresponding mounts under the source path). The copies would keep
+    the target file systems mounted until the services exit, which can be after
+    the storage they live on is gone (for example, after iSCSI logout).
+
     :param path: the new OS root path or None
     """
     sysroot = conf.target.system_root
@@ -106,12 +118,17 @@ def set_system_root(path):
     if sysroot == path:
         return
 
-    # Unmount the mount point if necessary.
-    rc = execWithRedirect("findmnt", ["-rn", sysroot])
+    # Unmount the mount point if necessary. The mount point can have more mounts
+    # stacked on top of each other (the rbind and the private bind under it).
+    for _attempt in range(_MAX_SYSROOT_UNMOUNTS):
+        if execWithRedirect("findmnt", ["-rn", sysroot]) != 0:
+            break
 
-    if rc == 0:
         execWithRedirect("mount", ["--make-rprivate", sysroot])
-        execWithRedirect("umount", ["--recursive", sysroot])
+
+        if execWithRedirect("umount", ["--recursive", sysroot]) != 0:
+            log.error("Failed to unmount %s.", sysroot)
+            break
 
     if not path:
         return
@@ -119,6 +136,17 @@ def set_system_root(path):
     # Create a directory for the mount point.
     if not os.path.exists(sysroot):
         mkdirChain(sysroot)
+
+    # Make the mount point private, so the rbind doesn't propagate anywhere.
+    rc = execWithRedirect("mount", ["--bind", sysroot, sysroot])
+
+    if rc != 0:
+        raise OSError("Failed to bind mount {} to itself.".format(sysroot))
+
+    rc = execWithRedirect("mount", ["--make-private", sysroot])
+
+    if rc != 0:
+        raise OSError("Failed to make {} private.".format(sysroot))
 
     # Mount the mount point.
     rc = execWithRedirect("mount", ["--rbind", path, sysroot])
