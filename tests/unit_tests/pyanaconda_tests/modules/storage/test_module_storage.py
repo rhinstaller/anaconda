@@ -330,6 +330,7 @@ class StorageInterfaceTestCase(unittest.TestCase):
         """Test GetDefaultFileSystemType and GetSupportedFileSystemTypes."""
         types = self.storage_interface.GetSupportedFileSystemTypes()
         assert "ext4" in types
+        assert set(types) <= {"ext4", "xfs"}
         # Not mountable, not formattable or not Linux native.
         assert "swap" not in types
         assert "vfat" not in types
