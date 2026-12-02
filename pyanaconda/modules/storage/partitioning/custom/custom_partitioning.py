@@ -282,7 +282,7 @@ class CustomPartitioningTask(NonInteractivePartitioningTask):
 
             if partition_data.resize:
                 size = dev.raw_device.align_target_size(size)
-                if size < dev.currentSize:
+                if size < dev.current_size:
                     # shrink
                     try:
                         devicetree.actions.add(ActionResizeFormat(dev, size))
@@ -941,7 +941,7 @@ class CustomPartitioningTask(NonInteractivePartitioningTask):
 
             if logvol_data.resize:
                 size = dev.raw_device.align_target_size(size)
-                if size < dev.currentSize:
+                if size < dev.current_size:
                     # shrink
                     try:
                         devicetree.actions.add(ActionResizeFormat(dev, size))
