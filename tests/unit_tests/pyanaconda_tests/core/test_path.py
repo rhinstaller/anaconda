@@ -44,7 +44,7 @@ class SetSystemRootTests(unittest.TestCase):
     def test_success(self, exists_mock, conf_mock, mkdir_mock, exec_mock):
         """Test set_system_root_path success"""
         conf_mock.target.system_root = "/some/root"
-        exec_mock.side_effect = [0, 0, 0, 0]
+        exec_mock.side_effect = [0, 0, 0, 1, 0, 0, 0]
         exists_mock.return_value = True
 
         set_system_root("/other/root")  # note it's different from the conf target root
@@ -55,8 +55,12 @@ class SetSystemRootTests(unittest.TestCase):
             call("findmnt", ["-rn", "/some/root"]),
             call("mount", ["--make-rprivate", "/some/root"]),
             call("umount", ["--recursive", "/some/root"]),
+            call("findmnt", ["-rn", "/some/root"]),
+            call("mount", ["--bind", "/some/root", "/some/root"]),
+            call("mount", ["--make-private", "/some/root"]),
             call("mount", ["--rbind", "/other/root", "/some/root"]),
         ])
+        assert exec_mock.call_count == 7
 
     @patch("pyanaconda.core.util.execWithRedirect")
     @patch("pyanaconda.core.path.make_directories")
@@ -90,9 +94,11 @@ class SetSystemRootTests(unittest.TestCase):
         mkdir_mock.assert_called_once_with("/some/root")
         exec_mock.assert_has_calls([
             call("findmnt", ["-rn", "/some/root"]),
+            call("mount", ["--bind", "/some/root", "/some/root"]),
+            call("mount", ["--make-private", "/some/root"]),
             call("mount", ["--rbind", "/other/root", "/some/root"]),
         ])
-        assert exec_mock.call_count == 2
+        assert exec_mock.call_count == 4
 
     @patch("pyanaconda.core.util.execWithRedirect")
     @patch("pyanaconda.core.path.make_directories")
@@ -101,7 +107,7 @@ class SetSystemRootTests(unittest.TestCase):
     def test_fail(self, exists_mock, conf_mock, mkdir_mock, exec_mock):
         """Test set_system_root_path failure"""
         conf_mock.target.system_root = "/some/root"
-        exec_mock.side_effect = [0, 0, 0, 1]
+        exec_mock.side_effect = [0, 0, 0, 1, 0, 0, 1]
         exists_mock.return_value = True
 
         with pytest.raises(OSError):
@@ -113,8 +119,12 @@ class SetSystemRootTests(unittest.TestCase):
             call("findmnt", ["-rn", "/some/root"]),
             call("mount", ["--make-rprivate", "/some/root"]),
             call("umount", ["--recursive", "/some/root"]),
+            call("findmnt", ["-rn", "/some/root"]),
+            call("mount", ["--bind", "/some/root", "/some/root"]),
+            call("mount", ["--make-private", "/some/root"]),
             call("mount", ["--rbind", "/other/root", "/some/root"]),
         ])
+        assert exec_mock.call_count == 7
 
     @patch("pyanaconda.core.util.execWithRedirect")
     @patch("pyanaconda.core.path.make_directories")
@@ -123,7 +133,7 @@ class SetSystemRootTests(unittest.TestCase):
     def test_noroot(self, exists_mock, conf_mock, mkdir_mock, exec_mock):
         """Test set_system_root_path with no root"""
         conf_mock.target.system_root = "/some/root"
-        exec_mock.side_effect = [0, 0, 0, 0]
+        exec_mock.side_effect = [0, 0, 0, 1]
         exists_mock.return_value = True
 
         set_system_root(None)
@@ -134,8 +144,9 @@ class SetSystemRootTests(unittest.TestCase):
             call("findmnt", ["-rn", "/some/root"]),
             call("mount", ["--make-rprivate", "/some/root"]),
             call("umount", ["--recursive", "/some/root"]),
+            call("findmnt", ["-rn", "/some/root"]),
         ])
-        assert exec_mock.call_count == 3
+        assert exec_mock.call_count == 4
 
 
 class MiscTests(unittest.TestCase):
