@@ -226,6 +226,8 @@ Requires: kexec-tools
 Requires: tmux
 # install time crash handling
 Requires: gdb
+# Query the installer RPM database for diagnostic logs.
+Requires: rpm
 # support for installation from image and live & live image installations
 Requires: rsync
 # An addon that allows enabling kdump at install time

@@ -37,6 +37,7 @@ from pyanaconda.core.constants import (
     CATEGORY_SOFTWARE,
     CATEGORY_STORAGE,
     CATEGORY_SYSTEM,
+    INSTALLER_PACKAGES_LOG,
     IPMI_ABORTED,
     IPMI_FINISHED,
     PAYLOAD_LIVE_TYPES,
@@ -118,7 +119,7 @@ class CopyLogsTask(InstallationTask):
     def run(self):
         """Copy installation logs and other related files, and do necessary operations on them.
 
-        - Copy logs of all kinds, incl. ks scripts, journal dump, and lorax pkg list
+        - Copy logs of all kinds, incl. ks scripts, journal dump, and installer package list
         - Copy input kickstart file
         - SELinux contexts are left as is (fixed by SetContextsTask)
         """
@@ -135,7 +136,7 @@ class CopyLogsTask(InstallationTask):
         log.info("Copying logs from the installation environment.")
         self._create_logs_directory()
         self._copy_tmp_logs()
-        self._copy_lorax_packages()
+        self._copy_installer_packages()
         self._copy_pre_script_logs()
         self._copy_dnf_debugdata()
         self._copy_post_script_logs()
@@ -166,11 +167,11 @@ class CopyLogsTask(InstallationTask):
                 join_paths(TARGET_LOG_DIR, logfile)
             )
 
-    def _copy_lorax_packages(self):
-        """Copy list of packages used for creating the installation media"""
+    def _copy_installer_packages(self):
+        """Copy the installer package list."""
         self._copy_file_to_sysroot(
-            "/root/lorax-packages.log",
-            join_paths(TARGET_LOG_DIR, "lorax-packages.log")
+            INSTALLER_PACKAGES_LOG,
+            join_paths(TARGET_LOG_DIR, os.path.basename(INSTALLER_PACKAGES_LOG))
         )
 
     def _copy_pre_script_logs(self):

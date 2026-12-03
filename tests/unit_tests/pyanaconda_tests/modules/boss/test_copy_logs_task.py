@@ -53,7 +53,7 @@ class CopyLogsTaskTest(unittest.TestCase):
             )
 
         copy_file_mock.assert_has_calls([
-            call("/root/lorax-packages.log", "/var/log/anaconda/lorax-packages.log"),
+            call("/run/install/installer-packages.log", "/var/log/anaconda/installer-packages.log"),
             call("/tmp/ks-script-blabblah.log", "/var/log/anaconda/ks-script-blabblah.log"),
             call("/tmp/journal.log", "/var/log/anaconda/journal.log")
         ], any_order=True)

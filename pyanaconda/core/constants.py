@@ -252,7 +252,7 @@ NOTICEABLE_FREEZE = 0.1
 # all ASCII characters
 PW_ASCII_CHARS = string.digits + string.ascii_letters + string.punctuation + " "
 
-PACKAGES_LIST_FILE = "/root/lorax-packages.log"
+INSTALLER_PACKAGES_LOG = "/run/install/installer-packages.log"
 
 CMDLINE_FILES = [
     "/proc/cmdline",

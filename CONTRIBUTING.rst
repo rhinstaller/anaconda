@@ -233,7 +233,7 @@ to determine the right Git commit range to include in the updates image.
 There are a couple of ways to find the Anaconda version:
 
 * boot the boot.iso and check Anaconda version printed on the TTY1 terminal or in Journal of the booted image
-* grep for the "anaconda" package in /root/lorax-packages.log in the boot.iso image
+* run ``rpm -q anaconda-core`` in the booted installer
 * check image build logs (if available) for the version of the Anaconda package
 
 For an example, let's suppose the above has been done and the image contains Anaconda 44.11. Anaconda releases are tagged as
