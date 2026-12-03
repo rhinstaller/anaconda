@@ -897,6 +897,22 @@ class MiscTests(unittest.TestCase):
         assert is_stage2_on_nfs() is False
 
 
+def test_installer_packages_log(tmp_path, monkeypatch):
+    """Save the RPM output for the installer logs."""
+    installer_log = tmp_path / "run" / "installer-packages.log"
+    packages = "anaconda-core-45.1-1.fc45.x86_64\nkernel-7.0-1.fc45.x86_64\n"
+    monkeypatch.setattr(util, "INSTALLER_PACKAGES_LOG", str(installer_log))
+
+    with patch.object(util, "execProgram", autospec=True, return_value=(0, packages)) as rpm:
+        util.generate_installer_packages_log()
+
+    assert rpm.call_args.args == ("rpm", ["-qa"])
+    assert installer_log.read_text(encoding="utf-8") == packages
+    assert installer_log.stat().st_mode & 0o777 == 0o600
+    assert util.get_image_packages_info() == [" ".join(packages.splitlines())]
+    assert util.get_image_packages_info(max_string_chars=20) == packages.splitlines()
+
+
 class LazyObjectTestCase(unittest.TestCase):
 
     class Object:

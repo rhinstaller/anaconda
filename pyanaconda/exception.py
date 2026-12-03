@@ -38,7 +38,11 @@ from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core import util
 from pyanaconda.core.async_utils import run_in_loop
 from pyanaconda.core.configuration.anaconda import conf
-from pyanaconda.core.constants import IPMI_FAILED, THREAD_EXCEPTION_HANDLING_TEST
+from pyanaconda.core.constants import (
+    INSTALLER_PACKAGES_LOG,
+    IPMI_FAILED,
+    THREAD_EXCEPTION_HANDLING_TEST,
+)
 from pyanaconda.core.i18n import _
 from pyanaconda.core.product import get_product_is_final_release
 from pyanaconda.core.threads import thread_manager
@@ -277,7 +281,7 @@ def initExceptionHandling(anaconda):
                  "/tmp/program.log", "/tmp/storage.log",
                  "/tmp/dnf.librepo.log", "/tmp/hawkey.log",
                  "/tmp/lvm.log", conf.target.system_root + "/root/install.log",
-                 "/proc/cmdline", "/root/lorax-packages.log",
+                 "/proc/cmdline", INSTALLER_PACKAGES_LOG,
                  "/tmp/blivet-gui-utils.log", "/tmp/dbus.log"]
 
     if os.path.exists("/tmp/syslog"):

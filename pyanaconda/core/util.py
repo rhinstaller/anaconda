@@ -44,8 +44,8 @@ from pyanaconda.core.configuration.anaconda import conf
 from pyanaconda.core.constants import (
     DRACUT_REPO_DIR,
     DRACUT_SHUTDOWN_EJECT,
+    INSTALLER_PACKAGES_LOG,
     IPMI_ABORTED,
-    PACKAGES_LIST_FILE,
 )
 from pyanaconda.core.live_user import get_live_user
 from pyanaconda.core.os_release import (  # noqa: F401 # pylint: disable=unused-import
@@ -934,6 +934,19 @@ def restorecon(paths, root, skip_nonexistent=False):
         return True
 
 
+def generate_installer_packages_log():
+    """Save the package list from the running installer's RPM database."""
+    status, packages = execProgram("rpm", ["-qa"], filter_stderr=True, log_output=False)
+
+    if status != 0 or not packages.strip():
+        log.debug("No installer package list from rpm -qa (exit status %d).", status)
+        return
+
+    make_directories(os.path.dirname(INSTALLER_PACKAGES_LOG))
+    with open_with_perm(INSTALLER_PACKAGES_LOG, "w", perm=0o600, encoding="utf-8") as f:
+        f.write(packages)
+
+
 def get_image_packages_info(max_string_chars=0):
     """List of strings containing versions of installer image packages.
 
@@ -943,12 +956,9 @@ def get_image_packages_info(max_string_chars=0):
     :return [str]
     """
     info_lines = []
-    if os.path.exists(PACKAGES_LIST_FILE):
-        with open(PACKAGES_LIST_FILE) as f:
-            while True:
-                lines = f.readlines(max_string_chars)
-                if not lines:
-                    break
+    if os.path.exists(INSTALLER_PACKAGES_LOG):
+        with open(INSTALLER_PACKAGES_LOG, encoding="utf-8") as f:
+            while lines := f.readlines(max_string_chars):
                 info_lines.append(' '.join(line.strip() for line in lines))
     return info_lines
 
