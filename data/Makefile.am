@@ -29,4 +29,7 @@ dist_help_DATA        = anaconda_options.txt
 configdir           = $(sysconfdir)/$(PACKAGE_NAME)
 dist_config_DATA    = anaconda.conf
 
+nmconfdir           = $(prefix)/lib/NetworkManager/conf.d
+dist_nmconf_DATA    = NetworkManager/91-anaconda-autoconnect-slaves.conf
+
 MAINTAINERCLEANFILES = Makefile.in
