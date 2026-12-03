@@ -40,6 +40,7 @@ class InstalledFilesTestCase(RPMTestCase):
     ANACONDA_SHELL_SERVICE = "anaconda-shell@.service"
     ANACONDA_LOGIND_CONF = "anaconda-logind.conf"
     ANACONDA_SSHD_CONFIG = "sshd_config.anaconda"
+    ANACONDA_RSYSLOG_OVERRIDE = "rsyslog.service.d/50-anaconda.conf"
 
     def test_pyanaconda_installed_files(self):
         rpms = self._apply_filters([RPMFilters.debug_exclude,
@@ -143,6 +144,18 @@ class InstalledFilesTestCase(RPMTestCase):
         self.assertIn("data/anaconda.conf", self._get_source_files())
         self.assertIn("/etc/anaconda/anaconda.conf", self._get_core_rpm_content())
 
+    def test_installer_rsyslog_files(self):
+        installer_files = self._get_install_img_deps_rpm_content()
+        core_files = self._get_core_rpm_content()
+        override_path = f"/usr/lib/systemd/system/{self.ANACONDA_RSYSLOG_OVERRIDE}"
+        override_dir = os.path.dirname(override_path)
+        self.assertNotIn(override_dir, installer_files)
+        self.assertNotIn(override_dir, core_files)
+        for path in ("/usr/share/anaconda/rsyslog.conf",
+                     override_path):
+            self.assertIn(path, installer_files)
+            self.assertNotIn(path, core_files)
+
     def test_anaconda_conf_dir(self):
         rpm_files = self._get_core_rpm_content()
         rpm_files = filter(FileFilters.confd_only, rpm_files)
@@ -198,7 +211,8 @@ class InstalledFilesTestCase(RPMTestCase):
                 lambda f: FileFilters.specific_file_exclude(self.ANACONDA_SHELL_SERVICE, f),
                 lambda f: FileFilters.specific_file_exclude(self.ANACONDA_LOGIND_CONF, f),
                 lambda f: FileFilters.specific_file_exclude(self.ANACONDA_SSHD_CONFIG, f),
-                lambda f: not f.startswith("data/systemd/user/")
+                lambda f: not f.startswith("data/systemd/user/"),
+                lambda f: f != f"data/systemd/{self.ANACONDA_RSYSLOG_OVERRIDE}",
             ], self._get_source_files()
         )
 

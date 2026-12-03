@@ -258,6 +258,8 @@ Summary: Installation image specific dependencies
 # This package must have no weak dependencies.
 # Pull in most stuff with the -env- metapackage
 Requires: anaconda-install-env-deps = %{version}-%{release}
+# Collect installer system logs and show them on TTY4.
+Requires: rsyslog
 # Require storage things that are only recommended in -env-
 %ifarch x86_64
 Requires: fcoe-utils >= %{fcoeutilsver}
@@ -439,9 +441,11 @@ rm -rf \
 %files install-img-deps
 %{_unitdir}/anaconda-shell@.service
 %{_prefix}/lib/NetworkManager/conf.d/91-anaconda-autoconnect-slaves.conf
+%{_unitdir}/rsyslog.service.d/50-anaconda.conf
 %{_prefix}/lib/systemd/logind.conf.d/*
 %{_prefix}/lib/systemd/user/pipewire.service.d/*
 %{_prefix}/lib/systemd/user/pipewire.socket.d/*
+%{_datadir}/anaconda/rsyslog.conf
 
 # Allow the lang file to be empty here too
 %define _empty_manifest_terminate_build 0
@@ -450,6 +454,7 @@ rm -rf \
 %license COPYING
 %{_unitdir}/*
 %exclude %{_unitdir}/anaconda-shell@.service
+%exclude %{_unitdir}/rsyslog.service.d
 %{_prefix}/lib/systemd/system-generators/*
 %config %{_sysconfdir}/ssh/sshd_config.anaconda
 %{_bindir}/instperf
@@ -465,6 +470,7 @@ rm -rf \
 %exclude %{_datadir}/anaconda/ui
 %exclude %{_datadir}/anaconda/window-manager
 %exclude %{_datadir}/anaconda/anaconda-gtk.css
+%exclude %{_datadir}/anaconda/rsyslog.conf
 %dir %{_datadir}/anaconda/post-scripts
 %exclude %{_prefix}/libexec/anaconda/dd_*
 %{python3_sitearch}/pyanaconda
