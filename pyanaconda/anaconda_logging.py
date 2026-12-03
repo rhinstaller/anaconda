@@ -312,12 +312,6 @@ class AnacondaLog:
             cfgfile.write(forward_line)
         self.restartSyslog()
 
-    SYSLOG_TEMPLATE = (
-        '$template anaconda_syslog, "%timestamp:8:$:date-rfc3164%'
-        ',%timestamp:1:3:date-subseconds%'
-        ' %syslogseverity-text:::uppercase% %programname%:%msg%\\n"\n'
-    )
-
     def setupVirtio(self, vport):
         """Setup virtio rsyslog logging.
         """
@@ -325,7 +319,6 @@ class AnacondaLog:
             return
 
         with open(self.SYSLOG_CFGFILE, 'a') as cfgfile:
-            cfgfile.write(self.SYSLOG_TEMPLATE)
             cfgfile.write("*.* %s;anaconda_syslog\n" % vport)
         self.restartSyslog()
 
