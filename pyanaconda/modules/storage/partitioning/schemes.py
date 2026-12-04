@@ -79,9 +79,6 @@ _SCHEME_SPECS = (
     ),
 )
 
-# Limit the file system types offered for automatic partitioning to these.
-_AUTOPART_FILE_SYSTEM_TYPES = ("ext4", "xfs")
-
 
 def _is_supported_autopart_type(autopart_type):
     device_type = AUTOPART_DEVICE_TYPES.get(autopart_type, DEVICE_TYPES.UNSUPPORTED)
@@ -96,17 +93,14 @@ def get_default_partitioning_scheme_name():
 def get_supported_file_system_types():
     """Return the file system types an autopart request can ask for.
 
-    Automatic partitioning only offers ext4 and xfs. A type is returned
-    only if blivet can create it on this system.
+    The conditions are the ones blivet itself enforces in
+    Blivet._check_valid_fstype, which is where the requested type ends up.
     """
     def is_valid(fs_type):
         fmt = get_format(fs_type)
         return fmt.mountable and fmt.formattable and fmt.supported and fmt.linux_native
 
-    return sorted(
-        fs_type for fs_type in get_supported_filesystems()
-        if fs_type in _AUTOPART_FILE_SYSTEM_TYPES and is_valid(fs_type)
-    )
+    return sorted(filter(is_valid, get_supported_filesystems()))
 
 
 def get_supported_partitioning_schemes():
