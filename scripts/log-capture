@@ -72,8 +72,8 @@ fi
 
 find /tmp -type f -name '*.log' -exec cp '{}' ${OUTDIR} ';'
 
-if [[ -e /root/lorax-packages.log ]];then
-    cp /root/lorax-packages.log ${OUTDIR}
+if [[ -f /run/install/installer-packages.log ]]; then
+    cp /run/install/installer-packages.log ${OUTDIR}
 fi
 
 if [[ -e /tmp/pre-anaconda-logs/ ]];then
