@@ -282,12 +282,17 @@ class PrepareOSTreeMountTargetsTask(PrepareMountTargetsTaskBase):
         #  1 → other error
         # Therefore we ignore error 65, since this is coming from
         # the payload itself and the actual execution of it was fine
+        #
+        # The root has to be passed as a canonical path. On image mode
+        # (ostree/bootc) media /mnt is a symlink to /var/mnt and
+        # systemd-tmpfiles fails with 73 if --root contains a symlink.
+        root = os.path.realpath(self._sysroot)
 
         safe_exec_program(
             "systemd-tmpfiles", [
                 "--create",
                 "--boot",
-                "--root=" + self._sysroot,
+                "--root=" + root,
                 "--prefix=" + path
             ],
             successful_return_codes=(0, 65)
