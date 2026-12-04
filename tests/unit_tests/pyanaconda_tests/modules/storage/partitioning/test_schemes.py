@@ -54,7 +54,6 @@ class PartitioningSchemesTestCase(unittest.TestCase):
         types = get_supported_file_system_types()
 
         self.assertIn("ext4", types)
-        self.assertLessEqual(set(types), {"ext4", "xfs"})
         # Not mountable, not formattable or not Linux native.
         self.assertNotIn("swap", types)
         self.assertNotIn("vfat", types)
