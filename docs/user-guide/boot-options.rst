@@ -792,7 +792,9 @@ If reusing an existing EFI System Partition, its total size must be at least
 size check apply to Kickstart ``bootloader --sdboot``.
 
 When installing Fedora 46+, ``shim`` will also be installed as the first stage
-bootloader.
+bootloader. Also the GTK installer offers a ``Boot loader`` drop-down directly
+below the ``Storage Configuration`` options in the ``Installation Destination``
+screen that can be used to select ``systemd-boot``.
 
 .. inst.leavebootorder:
 

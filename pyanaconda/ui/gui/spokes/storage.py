@@ -23,6 +23,7 @@ from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core import constants
 from pyanaconda.core.async_utils import async_action_nowait, async_action_wait
 from pyanaconda.core.configuration.anaconda import conf
+from pyanaconda.core.configuration.bootloader import BootloaderType
 from pyanaconda.core.constants import (
     BOOTLOADER_ENABLED,
     CLEAR_PARTITIONS_NONE,
@@ -165,6 +166,9 @@ class StorageSpoke(NormalSpoke, StorageCheckHandler):
         self._encryption_revealer = self.builder.get_object("encryption_revealer")
         self._reclaim_checkbox = self.builder.get_object("reclaimCheckbox")
         self._reclaim_revealer = self.builder.get_object("reclaim_checkbox_revealer")
+        self._bootloader_box = self.builder.get_object("bootloader_type_box")
+        self._bootloader_combo = self.builder.get_object("bootloader_type_combo")
+        self._last_bootloader_type = None
         self._local_disks_box = self.builder.get_object("local_disks_box")
         self._specialized_disks_box = self.builder.get_object("specialized_disks_box")
         self._local_viewport = self.builder.get_object("localViewport")
@@ -252,6 +256,12 @@ class StorageSpoke(NormalSpoke, StorageCheckHandler):
         self._disk_init_module.InitializationMode = CLEAR_PARTITIONS_NONE
         self._disk_init_module.InitializeLabelsEnabled = True
         apply_disk_selection(self._selected_disks, reset_boot_drive=True)
+
+        if self._bootloader_box.get_visible() and self._bootloader_box.is_sensitive():
+            selected = self._bootloader_combo.get_active_id()
+            if selected != self._last_bootloader_type:
+                self._bootloader_module.SetDefaultType(selected)
+                self._last_bootloader_type = selected
 
     @async_action_nowait
     def execute(self):
@@ -444,6 +454,15 @@ class StorageSpoke(NormalSpoke, StorageCheckHandler):
         if self._partitioning_request.encrypted:
             self._encrypted_checkbox.set_active(True)
 
+        current = self._bootloader_module.GetDefaultType()
+        selectable = self._bootloader_module.GetSelectableTypes()
+        show = BootloaderType.SDBOOT.value in selectable and current in selectable
+        self._bootloader_box.set_visible(show)
+        # Keep an unapplied choice when returning from disk selection or rescanning.
+        if show and current != self._last_bootloader_type:
+            self._bootloader_combo.set_active_id(current)
+        self._last_bootloader_type = current if show else None
+
         self._update_summary()
         self._check_problems()
 
@@ -578,6 +597,8 @@ class StorageSpoke(NormalSpoke, StorageCheckHandler):
         self.builder.get_object("local_untouched_label_revealer").set_reveal_child(is_selected)
         self.builder.get_object("special_untouched_label_revealer").set_reveal_child(is_selected)
         self.builder.get_object("other_options_grid").set_sensitive(is_selected)
+        if self._bootloader_box.get_visible():
+            self._bootloader_box.set_sensitive(self._bootloader_module.BootloaderMode == BOOTLOADER_ENABLED)
 
         if not self._available_disks:
             self.set_warning(_(WARNING_NO_DISKS_DETECTED))

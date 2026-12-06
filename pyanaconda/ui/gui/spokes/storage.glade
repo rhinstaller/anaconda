@@ -335,7 +335,7 @@
                               </packing>
                             </child>
                             <child>
-                              <!-- n-columns=3 n-rows=4 -->
+                              <!-- n-columns=3 n-rows=5 -->
                               <object class="GtkGrid" id="other_options_grid">
                                 <property name="visible">True</property>
                                 <property name="can-focus">False</property>
@@ -459,6 +459,39 @@
                                   </packing>
                                 </child>
                                 <child>
+                                  <object class="GtkBox" id="bootloader_type_box">
+                                    <property name="no-show-all">True</property>
+                                    <property name="halign">start</property>
+                                    <property name="margin-top">3</property>
+                                    <property name="spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel" id="bootloader_type_label">
+                                        <property name="visible">True</property>
+                                        <property name="label" translatable="yes" context="GUI|Storage">Boot _loader</property>
+                                        <property name="use-underline">True</property>
+                                        <property name="mnemonic-widget">bootloader_type_combo</property>
+                                        <attributes>
+                                          <attribute name="weight" value="bold"/>
+                                        </attributes>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkComboBoxText" id="bootloader_type_combo">
+                                        <property name="visible">True</property>
+                                        <property name="tooltip-text" translatable="yes">Changing the boot loader resets the planned partitioning. No changes are written to disk yet.</property>
+                                        <items>
+                                          <item id="DEFAULT" translatable="yes">GRUB (default)</item>
+                                          <item id="SDBOOT">systemd-boot</item>
+                                        </items>
+                                      </object>
+                                    </child>
+                                  </object>
+                                  <packing>
+                                    <property name="left-attach">0</property>
+                                    <property name="top-attach">3</property>
+                                  </packing>
+                                </child>
+                                <child>
                                   <object class="GtkRevealer" id="encryption_revealer">
                                     <property name="visible">True</property>
                                     <property name="can-focus">False</property>
@@ -548,7 +581,7 @@
                                   </object>
                                   <packing>
                                     <property name="left-attach">0</property>
-                                    <property name="top-attach">3</property>
+                                    <property name="top-attach">4</property>
                                   </packing>
                                 </child>
                                 <child>
