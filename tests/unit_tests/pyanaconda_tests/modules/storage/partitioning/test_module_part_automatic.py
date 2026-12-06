@@ -47,6 +47,7 @@ from pyanaconda.modules.common.constants.objects import AUTO_PARTITIONING
 from pyanaconda.modules.common.errors.storage import UnavailableStorageError
 from pyanaconda.modules.common.structures.partitioning import PartitioningRequest
 from pyanaconda.modules.common.structures.validation import ValidationReport
+from pyanaconda.modules.storage.bootloader.efi import EFIGRUB, EFIBase, X64EFISystemdBoot
 from pyanaconda.modules.storage.bootloader.grub2 import GRUB2
 from pyanaconda.modules.storage.devicetree import create_storage
 from pyanaconda.modules.storage.devicetree.root import Root
@@ -280,6 +281,7 @@ class AutomaticPartitioningTaskTestCase(unittest.TestCase):
 
     @patch('pyanaconda.modules.storage.partitioning.automatic.automatic_partitioning.suggest_swap_size')
     @patch('pyanaconda.modules.storage.partitioning.automatic.utils.platform')
+    @patch.object(GRUB2, "stage2_format_types", ["xfs"])
     def test_get_partitioning(self, platform, suggest_swap_size):
         storage = create_storage()
 
@@ -289,7 +291,7 @@ class AutomaticPartitioningTaskTestCase(unittest.TestCase):
         ]
 
         # Set the file system type for /boot.
-        storage._bootloader = Mock(stage2_format_types=["xfs"])
+        storage._bootloader = GRUB2()
 
         # Set the swap size.
         suggest_swap_size.return_value = Size("1024MiB")
@@ -319,6 +321,27 @@ class AutomaticPartitioningTaskTestCase(unittest.TestCase):
             ["xfs", "ext4", "ext4"]
         assert [Size("1GiB"), Size("1GiB"), Size("512MiB")] == \
             [spec.size for spec in requests]
+
+    @patch('pyanaconda.modules.storage.partitioning.automatic.utils.platform', new=X86EFI())
+    @patch.object(EFIBase, "get_fw_platform_size", return_value="64")
+    def test_x64_sdboot_partitioning(self, _firmware_size):
+        """Check that systemd-boot requests a 2 GB ESP without changing the GRUB layout."""
+        storage = create_storage()
+        for loader, expected in (
+            (X64EFISystemdBoot, [PartSpec("/boot/efi", "efi", size=Size(2_000_000_000))]),
+            (EFIGRUB, X86EFI().partitions),
+        ):
+            with self.subTest(loader=loader):
+                storage._bootloader = loader()
+                requests = AutomaticPartitioningTask._get_partitioning(
+                    storage, AUTOPART_TYPE_BTRFS, PartitioningRequest()
+                )
+                boot = [spec for spec in requests if spec.mountpoint in ("/boot", "/boot/efi")]
+                for spec in expected:
+                    if spec.mountpoint == "/boot":
+                        spec.fstype = storage.default_boot_fstype
+                assert boot == expected
+                assert any(spec.mountpoint == "/" for spec in requests)
 
     @patch('pyanaconda.modules.storage.partitioning.automatic.utils.platform')
     @patch('pyanaconda.modules.storage.partitioning.automatic.utils.conf')

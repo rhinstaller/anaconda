@@ -392,7 +392,7 @@ class AutomaticPartitioningTask(NonInteractivePartitioningTask):
         skipped.update(request.reformatted_mount_points)
 
         # Create partitioning specs based on the default configuration.
-        for spec in get_default_partitioning():
+        for spec in storage.bootloader.get_partition_specs(get_default_partitioning()):
             # Skip mount points excluded from the chosen scheme.
             if spec.schemes and scheme not in spec.schemes:
                 continue

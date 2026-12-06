@@ -48,6 +48,7 @@ from pyanaconda.modules.storage.bootloader.efi import (
     EFIGRUB,
     Aarch64EFIGRUB,
     ArmEFIGRUB,
+    X64EFISystemdBoot,
 )
 from pyanaconda.modules.storage.bootloader.extlinux import EXTLINUX
 from pyanaconda.modules.storage.bootloader.grub2 import (
@@ -771,6 +772,23 @@ class BootloaderTasksTestCase(unittest.TestCase):
         conf.target.system_root = "/target/root"
         FixZIPLBootloaderTask(BootloaderMode.ENABLED).run()
         execute.assert_called_once_with("zipl", [], root="/target/root")
+
+
+class SystemdBootTestCase(unittest.TestCase):
+    """Test systemd-boot selection, installation, and EFI System Partition validation."""
+
+    @patch.object(X64EFISystemdBoot, "get_fw_platform_size", return_value="64")
+    @patch.object(X64EFISystemdBoot, "_get_payload_type", return_value=PAYLOAD_TYPE_DNF)
+    def test_x64_sdboot_reused_esp_size(self, _payload_type, _firmware_size):
+        """Check that a reused EFI System Partition must be at least 1 GB."""
+        for size, accepted in ((999_999_999, False), (1_000_000_000, True)):
+            with self.subTest(size=size):
+                loader = X64EFISystemdBoot()
+                loader.stage1_device = Mock(exists=True, size=Size(size))
+                loader.stage1_device.name = "vda1"
+                assert loader.check() is accepted
+                if not accepted:
+                    assert any("vda1" in msg and "1 GB" in msg for msg in loader.errors)
 
 
 class BootLoaderFactoryTestCase(unittest.TestCase):
