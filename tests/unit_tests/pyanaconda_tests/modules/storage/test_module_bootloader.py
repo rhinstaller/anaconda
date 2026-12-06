@@ -29,6 +29,7 @@ from blivet.devices import BTRFSDevice, DiskDevice
 from blivet.formats import get_format
 from blivet.size import Size
 
+from pyanaconda.core.configuration.bootloader import BootloaderSection
 from pyanaconda.core.constants import (
     BOOTLOADER_LOCATION_PARTITION,
     BOOTLOADER_SKIPPED,
@@ -38,6 +39,7 @@ from pyanaconda.core.constants import (
 )
 from pyanaconda.core.path import make_directories, touch
 from pyanaconda.modules.common.constants.objects import BOOTLOADER
+from pyanaconda.modules.common.errors.configuration import BootloaderConfigurationError
 from pyanaconda.modules.common.errors.storage import UnavailableStorageError
 from pyanaconda.modules.storage import platform
 from pyanaconda.modules.storage.bootloader import BootLoaderFactory, BootloaderModule
@@ -73,6 +75,8 @@ from pyanaconda.modules.storage.bootloader.systemd import SystemdBoot
 from pyanaconda.modules.storage.bootloader.zipl import ZIPL
 from pyanaconda.modules.storage.constants import BootloaderMode
 from pyanaconda.modules.storage.devicetree import create_storage
+from pyanaconda.modules.storage.partitioning.constants import PartitioningMethod
+from pyanaconda.modules.storage.storage import StorageService
 from tests.unit_tests.pyanaconda_tests import (
     check_dbus_property,
     check_task_creation,
@@ -780,6 +784,40 @@ class BootloaderTasksTestCase(unittest.TestCase):
 class SystemdBootTestCase(unittest.TestCase):
     """Test systemd-boot selection, installation, and EFI System Partition validation."""
 
+    @reset_boot_loader_factory()
+    @patch.object(platform, "platform", new=platform.X86EFI())
+    @patch.object(BootloaderSection, "efi_dir", "fedora")
+    @patch.object(EFIBase, "get_fw_platform_size", return_value="64")
+    @patch.object(SystemdBoot, "get_payload_type", return_value=PAYLOAD_TYPE_DNF)
+    def test_x64_gui_selection(self, payload_type, fw_size):
+        """Check which boot loaders the GUI can select and which one the partitioning plan uses."""
+        with (patch("pyanaconda.modules.storage.storage.FCOEModule.reload_module"),
+              patch("pyanaconda.modules.storage.storage.ISCSIModule.reload_module"),
+              patch("pyanaconda.modules.storage.storage.NVMEModule.reload_module")):
+            service = StorageService()
+        interface = BootloaderInterface(service._bootloader_module)
+        partitioning = service.create_partitioning(PartitioningMethod.AUTOMATIC)
+        assert isinstance(service.storage.bootloader, EFIGRUB)
+        assert isinstance(partitioning.storage.bootloader, EFIGRUB)
+        assert interface.GetSelectableTypes() == ["DEFAULT", "SDBOOT"]
+        interface.SetDefaultType("SDBOOT")
+        assert interface.GetDefaultType() == "SDBOOT"
+        assert isinstance(service.storage.bootloader, X64EFISystemdBoot)
+        packages = partitioning.storage.bootloader.packages
+        assert "systemd-boot" in packages
+        assert "(shim-x64 if fedora-release-common >= 46)" in packages
+        assert "shim-x64" not in packages
+        assert "systemd-boot-signed-x64" not in packages
+        interface.SetDefaultType("DEFAULT")
+        assert isinstance(partitioning.storage.bootloader, EFIGRUB)
+        payload_type.return_value = PAYLOAD_TYPE_LIVE_IMAGE
+        assert interface.GetSelectableTypes() == ["DEFAULT"]
+        with pytest.raises(BootloaderConfigurationError):
+            interface.SetDefaultType("SDBOOT")
+        payload_type.return_value = PAYLOAD_TYPE_DNF
+        fw_size.return_value = "32"
+        assert interface.GetSelectableTypes() == ["DEFAULT"]
+
     @patch.object(EFIBase, "get_fw_platform_size", return_value="64")
     @patch("pyanaconda.modules.storage.bootloader.efi.conf")
     def test_x64_legacy_target_install(self, config, _fw_size):
@@ -824,11 +862,6 @@ class SystemdBootTestCase(unittest.TestCase):
             options = "\\EFI\\systemd\\systemd-bootx64.efi,\n".encode("utf-16le")
             (component / "fedora/options.csv").write_bytes(options)
             loader = X64EFISystemdBoot()
-            packages = loader.packages
-            assert "systemd-boot" in packages
-            assert "(shim-x64 if fedora-release-common >= 46)" in packages
-            assert "shim-x64" not in packages
-            assert "systemd-boot-signed-x64" not in packages
             loader.install()
             assert (esp / "systemd/systemd-bootx64.efi").read_bytes() == b"signed loader"
             assert (esp / "fedora/options.csv").read_bytes() == options
@@ -841,7 +874,7 @@ class SystemdBootTestCase(unittest.TestCase):
             assert (esp / "fedora/options.csv").read_bytes() == b"custom"
 
     @patch.object(X64EFISystemdBoot, "get_fw_platform_size", return_value="64")
-    @patch.object(X64EFISystemdBoot, "_get_payload_type", return_value=PAYLOAD_TYPE_DNF)
+    @patch.object(X64EFISystemdBoot, "get_payload_type", return_value=PAYLOAD_TYPE_DNF)
     def test_x64_sdboot_reused_esp_size(self, _payload_type, _firmware_size):
         """Check that a reused EFI System Partition must be at least 1 GB."""
         for size, accepted in ((999_999_999, False), (1_000_000_000, True)):

@@ -32,11 +32,13 @@ from pyanaconda.core.constants import (
     BOOTLOADER_LOCATION_MBR,
     BOOTLOADER_LOCATION_PARTITION,
     BOOTLOADER_TIMEOUT_UNSET,
+    PAYLOAD_TYPE_DNF,
 )
 from pyanaconda.core.dbus import DBus
 from pyanaconda.core.i18n import _
 from pyanaconda.core.signal import Signal
 from pyanaconda.modules.common.constants.objects import BOOTLOADER
+from pyanaconda.modules.common.errors.configuration import BootloaderConfigurationError
 from pyanaconda.modules.common.structures.requirement import Requirement
 from pyanaconda.modules.storage.bootloader.bootloader_interface import (
     BootloaderInterface,
@@ -54,6 +56,7 @@ from pyanaconda.modules.storage.bootloader.installation import (
     InstallBootloaderTask,
     RecreateInitrdsTask,
 )
+from pyanaconda.modules.storage.bootloader.systemd import SystemdBoot
 from pyanaconda.modules.storage.constants import BootloaderMode, ZIPLSecureBoot
 from pyanaconda.modules.storage.storage_subscriber import StorageSubscriberModule
 
@@ -70,6 +73,7 @@ class BootloaderModule(StorageSubscriberModule):
         self.bootloader_mode_changed = Signal()
         self._bootloader_mode = BootloaderMode.ENABLED
 
+        self.default_type_changed = Signal()
         self._default_type = BootloaderType.DEFAULT
         self.set_default_type(conf.bootloader.type)
 
@@ -244,13 +248,30 @@ class BootloaderModule(StorageSubscriberModule):
         log.debug("Bootloader mode is set to '%s'.", mode)
 
     def get_default_type(self):
-        """Get the default type of the boot loader.
-
-        FIXME: This is a temporary workaround for UI.
-
-        :return: an instance of BootloaderType
-        """
+        """Get the selected boot loader type."""
         return self._default_type
+
+    def get_selectable_types(self):
+        """Get the boot loader types available for interactive selection."""
+        types = [BootloaderType.DEFAULT]
+        if (conf.bootloader.efi_dir == "fedora"
+                and BootLoaderFactory.get_class_by_name(BootloaderType.SDBOOT.value)
+                and EFIBase.get_fw_platform_size() == "64"
+                and SystemdBoot.get_payload_type() == PAYLOAD_TYPE_DNF):
+            types.append(BootloaderType.SDBOOT)
+        return types
+
+    def select_type(self, name):
+        """Select a boot loader type before configuring the target storage.
+
+        :param name: the string value of the requested BootloaderType
+        :raise BootloaderConfigurationError: if the type is unavailable for this installation
+        """
+        for loader_type in self.get_selectable_types():
+            if loader_type.value == name:
+                self.set_default_type(loader_type)
+                return
+        raise BootloaderConfigurationError(_("Boot loader type '{}' is not available.").format(name))
 
     def set_default_type(self, default_type):
         """Set the default type of the boot loader.
@@ -262,7 +283,9 @@ class BootloaderModule(StorageSubscriberModule):
         BootLoaderFactory.set_default_class(cls)
 
         # Set up the property.
-        self._default_type = default_type
+        if self._default_type != default_type:
+            self._default_type = default_type
+            self.default_type_changed.emit()
         log.debug("The default type is set to '%s'.", default_type)
 
     @property

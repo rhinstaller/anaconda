@@ -82,7 +82,7 @@ class SystemdBoot(BootLoader):
 
     def check(self):
         """Verify the bootloader configuration."""
-        if self._get_payload_type() != PAYLOAD_TYPE_DNF:
+        if self.get_payload_type() != PAYLOAD_TYPE_DNF:
             self.errors.append(_(
                 "Systemd-boot cannot be utilized with the current type of payload. "
                 "Choose an installation media that supports package installation."
@@ -100,7 +100,7 @@ class SystemdBoot(BootLoader):
         return super().check()
 
     @staticmethod
-    def _get_payload_type():
+    def get_payload_type():
         """Get the type of the active payload."""
         payloads_proxy = PAYLOADS.get_proxy()
         object_path = payloads_proxy.ActivePayload

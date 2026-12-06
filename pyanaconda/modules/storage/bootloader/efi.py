@@ -59,7 +59,8 @@ class EFIBase:
     def _efi_config_dir(self):
         return "efi/EFI/{}".format(conf.bootloader.efi_dir)
 
-    def get_fw_platform_size(self):
+    @staticmethod
+    def get_fw_platform_size():
         try:
             with open("/sys/firmware/efi/fw_platform_size", "r") as f:
                 value = f.readline().strip()
