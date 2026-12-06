@@ -791,6 +791,9 @@ If reusing an existing EFI System Partition, its total size must be at least
 1 GB, otherwise storage validation blocks installation. The same layout and
 size check apply to Kickstart ``bootloader --sdboot``.
 
+When installing Fedora 46+, ``shim`` will also be installed as the first stage
+bootloader.
+
 .. inst.leavebootorder:
 
 inst.leavebootorder
