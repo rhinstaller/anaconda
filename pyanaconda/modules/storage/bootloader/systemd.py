@@ -117,19 +117,14 @@ class SystemdBoot(BootLoader):
         config_path = join_paths(conf.target.system_root, "/etc/kernel/cmdline")
         log.info("systemd.py: write_config systemd commandline : %s ", config_path)
         with open(config_path, "w") as config:
-            args = str(self.boot_args)
-            log.info("systemd.py: systemd used boot args: %s ", args)
-
-            # pick up the UUID of the mounted rootfs,
-            root_uuid = util.execWithCapture("findmnt", [ "-sfn", "-oUUID", "/" ],
-                                             root=conf.target.system_root)
-            args += " root=UUID=" + root_uuid
-
-            for image in self.images:
-                if image.device.type == "btrfs subvolume":
-                    args += "rootflags=subvol=" + image.device.name
-
-            config.write(args)
+            rc, root_uuid = util.execProgram("findmnt", ["-sfn", "-oUUID", "/"],
+                                             root=conf.target.system_root, filter_stderr=True)
+            if rc or not root_uuid.strip():
+                raise BootLoaderError(_("Could not identify the installed root filesystem."))
+            args = [str(self.boot_args), "root=UUID=" + root_uuid.strip()]
+            if self.default and self.default.device.type == "btrfs subvolume":
+                args.append("rootflags=subvol=" + self.default.device.name)
+            config.write(" ".join(filter(None, args)) + "\n")
 
         # rather than creating a mess in python lets just
         # write the options above, and run a script which will merge the
@@ -137,7 +132,7 @@ class SystemdBoot(BootLoader):
         # settings and the kernel-install recovery/etc options.
         rc = util.execWithRedirect(
             "/usr/sbin/updateloaderentries",
-            [" "],
+            [],
             root=conf.target.system_root
         )
         if rc:
