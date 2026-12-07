@@ -500,6 +500,14 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Mon Dec 07 2026 Katerina Koukiou <kkoukiou@redhat.com> - 40.22.3.60-1
+- Report invalid url kickstart sources as kickstart errors (kkoukiou)
+  Resolves: RHEL-105601
+- Preserve NTP-synchronized time during RTC initialization (jstodola)
+  Resolves: RHEL-4742
+- fix: make Alt+Tab switch tmux windows on the Linux console (tfratrik)
+  Resolves: RHEL-119170
+
 * Fri Nov 06 2026 Katerina Koukiou <kkoukiou@redhat.com> - 40.22.3.59-1
 - anaconda: Remove manual start of `systemd --user` (k.koukiou)
   Resolves: RHEL-239592
