@@ -802,6 +802,7 @@ class SystemdBootTestCase(unittest.TestCase):
         assert interface.GetSelectableTypes() == ["DEFAULT", "SDBOOT"]
         interface.SetDefaultType("SDBOOT")
         assert interface.GetDefaultType() == "SDBOOT"
+        assert "bootloader --location=mbr --sdboot" in service.generate_kickstart()
         assert isinstance(service.storage.bootloader, X64EFISystemdBoot)
         packages = partitioning.storage.bootloader.packages
         assert "systemd-boot" in packages
@@ -810,6 +811,7 @@ class SystemdBootTestCase(unittest.TestCase):
         assert "systemd-boot-signed-x64" not in packages
         interface.SetDefaultType("DEFAULT")
         assert isinstance(partitioning.storage.bootloader, EFIGRUB)
+        assert "--sdboot" not in service.generate_kickstart()
         payload_type.return_value = PAYLOAD_TYPE_LIVE_IMAGE
         assert interface.GetSelectableTypes() == ["DEFAULT"]
         with pytest.raises(BootloaderConfigurationError):

@@ -208,7 +208,8 @@ class BootloaderModule(StorageSubscriberModule):
             data.bootloader.location = "partition"
         else:
             data.bootloader.disabled = False
-            data.bootloader.location = None
+            # Pykickstart omits the entire command without a location, even with --sdboot.
+            data.bootloader.location = "mbr" if data.bootloader.sdboot else None
 
         data.bootloader.bootDrive = self.drive
         data.bootloader.driveorder = self.drive_order
