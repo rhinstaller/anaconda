@@ -624,6 +624,7 @@ class DNFManagerTestCase(unittest.TestCase):
         self.dnf_manager._transaction.get_transaction_environments.return_value = [env]
         self.dnf_manager._transaction.get_transaction_groups.return_value = [grp]
         self.dnf_manager._transaction.get_transaction_packages.return_value = [pkg]
+        self.dnf_manager._transaction.get_transaction_problems.return_value = []
 
         calls = []
 
@@ -651,6 +652,7 @@ class DNFManagerTestCase(unittest.TestCase):
         self.dnf_manager._transaction.get_transaction_environments.return_value = [env, env2]
         self.dnf_manager._transaction.get_transaction_groups.return_value = [grp]
         self.dnf_manager._transaction.get_transaction_packages.return_value = [pkg]
+        self.dnf_manager._transaction.get_transaction_problems.return_value = []
 
         calls = []
 
@@ -678,6 +680,7 @@ class DNFManagerTestCase(unittest.TestCase):
         self.dnf_manager._transaction.get_transaction_environments.return_value = [env]
         self.dnf_manager._transaction.get_transaction_groups.return_value = [grp, grp2]
         self.dnf_manager._transaction.get_transaction_packages.return_value = [pkg]
+        self.dnf_manager._transaction.get_transaction_problems.return_value = []
 
         calls = []
 
@@ -705,6 +708,7 @@ class DNFManagerTestCase(unittest.TestCase):
         self.dnf_manager._transaction.get_transaction_environments.return_value = [env]
         self.dnf_manager._transaction.get_transaction_groups.return_value = [grp]
         self.dnf_manager._transaction.get_transaction_packages.return_value = [pkg, pkg2]
+        self.dnf_manager._transaction.get_transaction_problems.return_value = []
 
         calls = []
 
