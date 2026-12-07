@@ -829,9 +829,14 @@ class DNFManager:
             )
             has_item_errors = transaction_has_errors(transaction)
             if has_item_errors or result != 0:
-                progress.error("The transaction process has ended with errors.")
-                for problem in transaction.get_transaction_problems():
+                problems = list(transaction.get_transaction_problems())
+
+                for problem in problems:
                     log.error(problem)
+
+                progress.error("\n".join(
+                    ["The transaction process has ended with errors."] + problems
+                ))
         except BaseException as e:  # pylint: disable=broad-except
             progress.error("The transaction process has ended abruptly: {}\n{}".format(
                 str(e), traceback.format_exc()))
