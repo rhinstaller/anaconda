@@ -426,6 +426,10 @@ desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{buildroot}%{_d
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Tue Dec 08 2026 Katerina Koukiou <kkoukiou@redhat.com> - 34.25.7.22-1
+- fix: Keep the sysroot rbind out of other mount namespaces (jstodola)
+  Resolves: RHEL-223569
+
 * Mon Nov 30 2026 Katerina Koukiou <kkoukiou@redhat.com> - 34.25.7.21-1
 - dracut: append anchor certs to CA bundle in initramfs (rvykydal)
   Resolves: RHEL-77153
