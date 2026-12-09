@@ -536,6 +536,22 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Wed Dec 09 2026 github-actions <github-actions@github.com> - 46.9-1
+- fix: Keep the sysroot rbind out of other mount namespaces (jstodola)
+- payload: Show DNF transaction problems in the error dialog (kkoukiou)
+- Revert "storage: limit autopart file systems to ext4 and xfs" (tfratrik)
+- Generate the installer package list from the RPM database (adamkankovsky)
+- Fix kickstart partition resize: use blivet's current_size attribute
+  (faketriplus)
+- Restore port autoconnect in installer images (adamkankovsky)
+- Don't disconnect DBus services from the bus at shutdown (kkoukiou)
+- storage: limit autopart file systems to ext4 and xfs (tfratrik)
+- spec: relax frontend requirement to facilitate switching (yselkowi)
+- Preserve NTP-synchronized time during RTC initialization (jstodola)
+- Synchronize RHSM state with Anaconda backend (mkolman)
+- fix: make Alt+Tab switch tmux windows on the Linux console (tfratrik)
+- kickstart: Derive pykickstart version dynamically from os-release (kkoukiou)
+
 * Wed Nov 25 2026 github-actions <github-actions@github.com> - 46.8-1
 - Report invalid url kickstart sources as kickstart errors (kkoukiou)
 - Run Subscription module on Fedora ELN (mkolman)
