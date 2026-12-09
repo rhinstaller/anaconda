@@ -79,12 +79,12 @@ class CompletenessManager:
         :return: a ModuleCompleteness
         """
         report = ModuleCompleteness()
-        report.service_name = observer.service_name
+        report.dbus_service_name = observer.service_name
 
-        # FIXME: A module that never answers blocks this call for as long as
-        # the bus allows. Phase 0 only fails closed on modules that answer
-        # with an error. Choosing a call timeout is an open question in the
-        # design document.
+        # A module that never answers blocks this call for as long as the
+        # bus allows. That already blocks the spoke today, and with it the
+        # start of the installation, so a timeout is not a priority. Polling
+        # with a log message could help to identify a deadlocked module.
         try:
             proxy = observer.proxy
             report.complete = proxy.Complete
@@ -94,7 +94,7 @@ class CompletenessManager:
             )
         except Exception as e:  # pylint: disable=broad-except
             log.warning(
-                "Module %s failed to report its completeness: %s",
+                "Module %s failed to report its completeness due to error: %s",
                 observer.service_name, e
             )
             report.complete = False
@@ -110,7 +110,7 @@ class CompletenessManager:
 
         log.debug(
             "Module %s is complete=%s mandatory=%s with reasons: %s",
-            report.service_name, report.complete, report.mandatory, report.reasons
+            report.dbus_service_name, report.complete, report.mandatory, report.reasons
         )
         return report
 
@@ -131,19 +131,36 @@ class CompletenessManager:
     def collect_blocking_reasons(self):
         """Collect the reasons that block the installation.
 
-        Reasons from modules that are not mandatory are left out: they
-        explain an incompleteness that nobody has to resolve.
+        Reasons from modules that are not mandatory are not returned, since
+        nobody has to resolve them, but they are logged in one batch so the
+        ignored complaints stay visible when readiness is being decided.
 
         :return: a list of IncompletenessReason annotated with their module
         """
         reasons = []
+        ignored = []
 
         for report in self.collect_completeness():
-            if report.complete or not report.mandatory:
+            if report.complete:
+                continue
+
+            if not report.mandatory:
+                ignored.extend(
+                    "Non-mandatory complaint from module {}: [{}] {}".format(
+                        report.dbus_service_name, reason.id, reason.message
+                    )
+                    for reason in report.reasons
+                )
                 continue
 
             for reason in report.reasons:
-                reason.module_name = report.service_name
+                reason.module_name = report.dbus_service_name
                 reasons.append(reason)
+
+        if ignored:
+            log.debug(
+                "Ignoring the incompleteness of %d non-mandatory reason(s):\n%s",
+                len(ignored), "\n".join(ignored)
+            )
 
         return reasons

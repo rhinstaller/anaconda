@@ -76,7 +76,7 @@ class CompletenessManagerTestCase(unittest.TestCase):
 
         reports = self.manager.collect_completeness()
         assert len(reports) == 1
-        assert reports[0].service_name == "org.example.A"
+        assert reports[0].dbus_service_name == "org.example.A"
         assert reports[0].complete is True
         assert reports[0].reasons == []
 
@@ -123,6 +123,26 @@ class CompletenessManagerTestCase(unittest.TestCase):
 
         assert self.manager.collect_blocking_reasons() == []
         assert self.manager.is_ready_to_install() is True
+
+    def test_ignored_optional_reasons_are_logged(self):
+        """Test that the reasons of optional modules are logged, not dropped."""
+        reasons = [
+            IncompletenessReason.for_unconfigured("a.unset", "Unset."),
+            IncompletenessReason.for_invalid("a.wrong", "Wrong."),
+        ]
+        self.manager.on_module_observers_changed([
+            create_observer(
+                "org.example.A", complete=False, mandatory=False, reasons=reasons
+            )
+        ])
+
+        with self.assertLogs(level="DEBUG") as logs:
+            assert self.manager.collect_blocking_reasons() == []
+
+        output = "\n".join(logs.output)
+        assert "org.example.A" in output
+        assert "a.unset" in output
+        assert "a.wrong" in output
 
     def test_unresponsive_module_fails_closed(self):
         """Test that a module that cannot answer blocks with a reason."""
