@@ -77,7 +77,7 @@ class UsersService(KickstartService):
         self.root_password_is_set_changed.connect(self.notify_completeness_changed)
         self.root_account_locked_changed.connect(self.notify_completeness_changed)
         self.users_changed.connect(self.notify_completeness_changed)
-        self.seed_completeness()
+        self.record_initial_completeness()
 
     @property
     def incompleteness(self):

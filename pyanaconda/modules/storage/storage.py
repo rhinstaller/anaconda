@@ -157,7 +157,7 @@ class StorageService(KickstartService):
         # After connecting modules to signals, create the initial
         # storage model. It will be propagated to all modules.
         self._set_storage(create_storage())
-        self.seed_completeness()
+        self.record_initial_completeness()
 
     @property
     def incompleteness(self):

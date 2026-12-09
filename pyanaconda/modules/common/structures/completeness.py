@@ -59,7 +59,7 @@ class IncompletenessReason(DBusData):
 
         For example:
             storage.no-root-device
-            users.no-root-password
+            users.no-admin-user
 
         :return: a reason id
         """
@@ -73,6 +73,11 @@ class IncompletenessReason(DBusData):
     def message(self) -> Str:
         """A translated, human-readable explanation.
 
+        The message is translated in the locale the module has at the
+        time it is asked. A client that changes the language at runtime
+        has to propagate it to the modules (SetLocale), otherwise it may
+        show messages in a different language than the rest of its UI.
+
         :return: a message
         """
         return self._message
@@ -84,6 +89,16 @@ class IncompletenessReason(DBusData):
     @property
     def context(self) -> Str:
         """An optional hint about where to send the user.
+
+        A free-form, non-translated string that a client may use to decide
+        where the user can resolve the reason, for example a name of a
+        screen or a configuration area. The module only suggests it; a
+        client is free to ignore it and route by the reason id instead.
+        The vocabulary is not fixed yet.
+
+        For example:
+            storage: a reason about missing disks may use "disk-selection"
+            users: a reason about the missing account may use "accounts"
 
         :return: a context or an empty string
         """
@@ -112,6 +127,10 @@ class IncompletenessReason(DBusData):
     def for_busy(cls, reason_id, message, context=""):
         """Create a reason for a module that is still working.
 
+        Waiting resolves it. For example: the storage module is still
+        scanning devices, the payload is downloading metadata, or the
+        network is connecting.
+
         :param reason_id: a stable machine-readable code
         :param message: a translated explanation
         :param context: an optional hint for clients
@@ -122,6 +141,9 @@ class IncompletenessReason(DBusData):
     @classmethod
     def for_unconfigured(cls, reason_id, message, context=""):
         """Create a reason for required input that nobody supplied.
+
+        Waiting does not help. For example: no disk was selected, or
+        neither a root password nor an administrator user is configured.
 
         :param reason_id: a stable machine-readable code
         :param message: a translated explanation
@@ -135,6 +157,9 @@ class IncompletenessReason(DBusData):
     @classmethod
     def for_invalid(cls, reason_id, message, context=""):
         """Create a reason for input that was supplied and is wrong.
+
+        Waiting does not help. For example: a kickstart references a disk
+        that does not exist, or a module failed to answer the Boss.
 
         :param reason_id: a stable machine-readable code
         :param message: a translated explanation
@@ -157,22 +182,22 @@ class ModuleCompleteness(DBusData):
     """Completeness of a single module, as collected by the Boss."""
 
     def __init__(self):
-        self._service_name = ""
+        self._dbus_service_name = ""
         self._complete = True
         self._mandatory = True
         self._reasons = []
 
     @property
-    def service_name(self) -> Str:
+    def dbus_service_name(self) -> Str:
         """A service name of the module.
 
         :return: a service name
         """
-        return self._service_name
+        return self._dbus_service_name
 
-    @service_name.setter
-    def service_name(self, value: Str):
-        self._service_name = value
+    @dbus_service_name.setter
+    def dbus_service_name(self, value: Str):
+        self._dbus_service_name = value
 
     @property
     def complete(self) -> Bool:

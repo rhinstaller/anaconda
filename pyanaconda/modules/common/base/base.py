@@ -146,7 +146,7 @@ class KickstartBaseModule(BaseModule):
         self.completeness_changed.connect(self.module_properties_changed.emit)
         self._reported_completeness = None
 
-    def seed_completeness(self):
+    def record_initial_completeness(self):
         """Record the current completeness as already published.
 
         Call this at the end of __init__, once the inputs exist, so that

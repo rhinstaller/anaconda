@@ -75,7 +75,7 @@ class ModuleCompletenessTestCase(unittest.TestCase):
     def test_default_values(self):
         """Test the default values of a report."""
         report = ModuleCompleteness()
-        assert report.service_name == ""
+        assert report.dbus_service_name == ""
         assert report.complete is True
         assert report.mandatory is True
         assert report.reasons == []
@@ -83,7 +83,7 @@ class ModuleCompletenessTestCase(unittest.TestCase):
     def test_structure_round_trip(self):
         """Test that nested reasons survive a conversion to a structure."""
         report = ModuleCompleteness()
-        report.service_name = "org.example.Module"
+        report.dbus_service_name = "org.example.Module"
         report.complete = False
         report.mandatory = False
         report.reasons = [IncompletenessReason.for_invalid("a.wrong", "Wrong.")]
@@ -92,7 +92,7 @@ class ModuleCompletenessTestCase(unittest.TestCase):
             ModuleCompleteness.to_structure(report)
         )
 
-        assert result.service_name == "org.example.Module"
+        assert result.dbus_service_name == "org.example.Module"
         assert result.complete is False
         assert result.mandatory is False
         assert len(result.reasons) == 1
@@ -143,7 +143,7 @@ class CompletenessNotificationTestCase(unittest.TestCase):
 
     def test_notify_on_a_real_change(self):
         """Test that a changed completeness is published."""
-        self.module.seed_completeness()
+        self.module.record_initial_completeness()
 
         self.module.reasons = [IncompletenessReason.for_busy("a.busy", "Working.")]
         self.module.notify_completeness_changed()
@@ -151,7 +151,7 @@ class CompletenessNotificationTestCase(unittest.TestCase):
 
     def test_no_notify_without_a_change(self):
         """Test that an unchanged completeness is not published."""
-        self.module.seed_completeness()
+        self.module.record_initial_completeness()
 
         self.module.notify_completeness_changed()
         assert self.emitted == 0
@@ -159,7 +159,7 @@ class CompletenessNotificationTestCase(unittest.TestCase):
     def test_no_notify_for_an_equivalent_reason(self):
         """Test that an equal but distinct reason is not published."""
         self.module.reasons = [IncompletenessReason.for_busy("a.busy", "Working.")]
-        self.module.seed_completeness()
+        self.module.record_initial_completeness()
 
         self.module.reasons = [IncompletenessReason.for_busy("a.busy", "Working.")]
         self.module.notify_completeness_changed()
@@ -207,7 +207,7 @@ class CompletenessInterfaceTestCase(unittest.TestCase):
 
     def test_changed_properties_are_published(self):
         """Test that a changed completeness is published on the bus."""
-        self.service.seed_completeness()
+        self.service.record_initial_completeness()
         self.service.reasons = [IncompletenessReason.for_busy("a.busy", "Working.")]
         self.service.notify_completeness_changed()
 
@@ -229,7 +229,7 @@ class CompletenessInterfaceTestCase(unittest.TestCase):
 
     def test_unchanged_properties_are_not_published(self):
         """Test that nothing is published without a change."""
-        self.service.seed_completeness()
+        self.service.record_initial_completeness()
         self.service.notify_completeness_changed()
 
         self.callback.assert_not_called()
