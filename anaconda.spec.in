@@ -542,6 +542,11 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Wed Dec 09 2026 github-actions <github-actions@github.com> - 46.10-1
+- Ship rsyslog configuration for installer images (adamkankovsky)
+- Document Fedora Web UI browser selection (adamkankovsky)
+- Remove legacy Web UI browser selection from Fedora profiles (adamkankovsky)
+
 * Wed Dec 09 2026 github-actions <github-actions@github.com> - 46.9-1
 - fix: Keep the sysroot rbind out of other mount namespaces (jstodola)
 - payload: Show DNF transaction problems in the error dialog (kkoukiou)
