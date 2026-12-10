@@ -34,6 +34,7 @@ from pyanaconda.modules.storage.partitioning.automatic.resizable_module import (
 )
 from pyanaconda.modules.storage.partitioning.base import PartitioningModule
 from pyanaconda.modules.storage.partitioning.constants import PartitioningMethod
+from pyanaconda.modules.storage.partitioning.schemes import get_default_partitioning_scheme
 
 log = get_module_logger(__name__)
 
@@ -46,6 +47,7 @@ class AutoPartitioningModule(PartitioningModule):
         super().__init__()
         self.request_changed = Signal()
         self._request = PartitioningRequest()
+        self._request.partitioning_scheme = get_default_partitioning_scheme()
 
     @property
     def partitioning_method(self):

@@ -139,6 +139,22 @@ class StorageSection(Section):
         return self._get_option("default_scheme", PartitioningScheme.from_name)
 
     @property
+    def available_schemes(self):
+        """Available partitioning schemes.
+
+        Valid values are the same as for the default partitioning scheme.
+        An empty list means that all schemes are available.
+
+        :return: a list of partitioning schemes
+        """
+        return self._get_option("available_schemes", self._convert_schemes)
+
+    @staticmethod
+    def _convert_schemes(value):
+        """Convert a string into a list of partitioning schemes."""
+        return [PartitioningScheme.from_name(name) for name in value.split()]
+
+    @property
     def luks_version(self):
         """Default version of LUKS.
 

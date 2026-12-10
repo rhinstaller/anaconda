@@ -36,6 +36,7 @@ from pyanaconda.modules.common.structures.partitioning import PartitioningScheme
 from pyanaconda.modules.storage.devicetree.utils import get_supported_filesystems
 
 __all__ = [
+    "get_default_partitioning_scheme",
     "get_default_partitioning_scheme_name",
     "get_supported_file_system_types",
     "get_supported_partitioning_schemes",
@@ -85,9 +86,27 @@ def _is_supported_autopart_type(autopart_type):
     return is_supported_device_type(device_type)
 
 
+def get_default_partitioning_scheme():
+    """Return the effective default partitioning scheme.
+
+    If the configured default is not available on this system, use the
+    first supported scheme instead.
+    """
+    configured_scheme = conf.storage.default_scheme
+    supported_schemes = [
+        PartitioningScheme.from_name(scheme.scheme_id)
+        for scheme in get_supported_partitioning_schemes()
+    ]
+
+    if configured_scheme in supported_schemes:
+        return configured_scheme
+
+    return supported_schemes[0] if supported_schemes else configured_scheme
+
+
 def get_default_partitioning_scheme_name():
-    """Return the configured default partitioning scheme name."""
-    return PartitioningScheme(conf.storage.default_scheme).name
+    """Return the effective default partitioning scheme name."""
+    return PartitioningScheme(get_default_partitioning_scheme()).name
 
 
 def get_supported_file_system_types():
@@ -105,9 +124,16 @@ def get_supported_file_system_types():
 
 def get_supported_partitioning_schemes():
     """Return metadata for autopart schemes supported on this system."""
+    available_schemes = {
+        PartitioningScheme(value).name
+        for value in conf.storage.available_schemes
+    }
     schemes = []
 
     for spec in _SCHEME_SPECS:
+        if available_schemes and spec.name not in available_schemes:
+            continue
+
         if not _is_supported_autopart_type(spec.autopart_type):
             continue
 
