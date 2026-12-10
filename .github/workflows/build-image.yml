@@ -180,6 +180,13 @@ jobs:
             exit 1
           fi
 
+          # Distinguishing details of the boot.iso flavor, used in artifact names
+          BOOT_DETAILS="${BOOT_VARIANT:+-$BOOT_VARIANT}"
+          if [[ "$ARGS" == *"--webui"* ]]; then
+            BOOT_DETAILS="$BOOT_DETAILS-webui"
+          fi
+          BOOT_DETAILS="$BOOT_DETAILS${ANACONDA_WEBUI_PR:+-webui-pr$ANACONDA_WEBUI_PR}${COCKPIT_PR:+-cockpit-pr$COCKPIT_PR}"
+
           echo "args=${ARGS}" >> $GITHUB_OUTPUT
           echo "image_tag=${IMAGE_TAG}" >> $GITHUB_OUTPUT
           echo "ci_tag=${CI_TAG}" >> $GITHUB_OUTPUT
@@ -187,6 +194,7 @@ jobs:
           echo "boot_variant=${BOOT_VARIANT}" >> $GITHUB_OUTPUT
           echo "anaconda_webui_pr=${ANACONDA_WEBUI_PR}" >> $GITHUB_OUTPUT
           echo "cockpit_pr=${COCKPIT_PR}" >> $GITHUB_OUTPUT
+          echo "boot_details=${BOOT_DETAILS}" >> $GITHUB_OUTPUT
 
       - name: Construct image description
         id: image_description
@@ -194,14 +202,16 @@ jobs:
           set -eux
           CI_TAG="${{ steps.parse_args.outputs.ci_tag }}"
           SHA="${{ steps.commit_sha.outputs.sha }}"
+          # UTC build timestamp so repeated builds of the same commit are distinguishable
+          TIMESTAMP=$(date -u +%Y%m%d-%H%M)
           if [ "${{ github.event_name }}" == "workflow_dispatch" ] ; then
             # manual run from actions page
             branch_name="$GITHUB_REF_NAME"
-            echo "image_description=$branch_name-$CI_TAG-$SHA" >> $GITHUB_OUTPUT
+            echo "image_description=$branch_name-$CI_TAG-$SHA-$TIMESTAMP" >> $GITHUB_OUTPUT
           else
             # comment on PR
             pr_num="${{ github.event.issue.number }}"
-            echo "image_description=pr$pr_num-$CI_TAG-$SHA" >> $GITHUB_OUTPUT
+            echo "image_description=pr$pr_num-$CI_TAG-$SHA-$TIMESTAMP" >> $GITHUB_OUTPUT
           fi
 
       - name: Mark comment as seen
@@ -238,6 +248,7 @@ jobs:
       boot_variant: ${{ steps.parse_args.outputs.boot_variant }}
       anaconda_webui_pr: ${{ steps.parse_args.outputs.anaconda_webui_pr }}
       cockpit_pr: ${{ steps.parse_args.outputs.cockpit_pr }}
+      boot_details: ${{ steps.parse_args.outputs.boot_details }}
       image_description: ${{ steps.image_description.outputs.image_description }}
 
   boot-iso:
@@ -251,6 +262,7 @@ jobs:
        ISO_BUILD_CONTAINER_NAME: 'quay.io/rhinstaller/anaconda-iso-creator'
        CI_TAG: ${{ needs.pr-info.outputs.ci_tag }}
        BOOT_VARIANT: ${{ needs.pr-info.outputs.boot_variant }}
+       BOOT_DETAILS: ${{ needs.pr-info.outputs.boot_details }}
     steps:
       # we post statuses manually as this does not run from a pull_request event
       # https://developer.github.com/v3/repos/statuses/#create-a-status
@@ -311,7 +323,7 @@ jobs:
             $WEBUI_OPTIONAL_ARG \
             $WEBUI_PR_ARGS \
             $ISO_BUILD_CONTAINER_NAME:$CI_TAG
-          mv images/boot.iso "images/${{ needs.pr-info.outputs.image_description }}${BOOT_VARIANT:+-$BOOT_VARIANT}-boot.iso"
+          mv images/boot.iso "images/${{ needs.pr-info.outputs.image_description }}${BOOT_DETAILS}-boot.iso"
 
       - name: Collect logs
         if: always()
@@ -324,7 +336,7 @@ jobs:
       - name: Upload image
         uses: actions/upload-artifact@v7
         with:
-          name: boot.iso${{ needs.pr-info.outputs.boot_variant && format(' ({0})', needs.pr-info.outputs.boot_variant) || '' }} image for ${{ needs.pr-info.outputs.image_description }}
+          name: ${{ needs.pr-info.outputs.image_description }}${{ needs.pr-info.outputs.boot_details }}-boot.iso
           path: |
             images/*.iso
 
@@ -402,7 +414,7 @@ jobs:
       - name: Upload image artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: live image for ${{ needs.pr-info.outputs.image_description }}
+          name: ${{ needs.pr-info.outputs.image_description }}-Fedora-${{ needs.pr-info.outputs.live_variant }}-Live.iso
           path: |
             images/*.iso
 
@@ -445,7 +457,7 @@ jobs:
       - name: Upload image
         uses: actions/upload-artifact@v7
         with:
-          name: updates.img for ${{ needs.pr-info.outputs.image_description }}
+          name: ${{ needs.pr-info.outputs.image_description }}-updates.img
           path: |
             *.img
 
