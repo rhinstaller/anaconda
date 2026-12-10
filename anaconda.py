@@ -627,6 +627,14 @@ if __name__ == "__main__":
     startup_utils.wait_for_geolocation_and_use(geoloc_task_proxy, anaconda.display_mode)
 
     anaconda.intf.setup(ksdata)
+
+    # Let the backend decide whether an automated installation may start, and
+    # start it, so that it needs no client. Started after the setup, which waits
+    # for all running threads, so that a busy module never holds back a client.
+    if flags.automatedInstall and anaconda.intf.supports_headless_driver:
+        from pyanaconda.headless_driver import start_headless_driver
+        start_headless_driver(anaconda.payload)
+
     anaconda.intf.run()
 
     from pyanaconda.modules.common.constants.services import BOSS

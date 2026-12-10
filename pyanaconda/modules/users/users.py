@@ -76,6 +76,7 @@ class UsersService(KickstartService):
         # other admin user exists, so both have to re-publish it.
         self.root_password_is_set_changed.connect(self.notify_completeness_changed)
         self.root_account_locked_changed.connect(self.notify_completeness_changed)
+        self.can_change_root_password_changed.connect(self.notify_completeness_changed)
         self.users_changed.connect(self.notify_completeness_changed)
         self.record_initial_completeness()
 
@@ -88,9 +89,12 @@ class UsersService(KickstartService):
         password set") and its mandatory ("unless an admin user exists"),
         but both facts belong to this module, so it is one question here.
 
+        A kickstart that configures root explicitly, even only to lock it,
+        has made the decision; the user interfaces never asked again then.
+
         :return: a list of IncompletenessReason
         """
-        if self.root_password_is_set or self.check_admin_user_exists:
+        if self.root_password_is_set or self.check_admin_user_exists or self._rootpw_seen:
             return []
 
         return [
@@ -122,8 +126,9 @@ class UsersService(KickstartService):
             self.set_root_account_locked(True)
         # if password was set in kickstart it can't be changed by default
         if data.rootpw.seen:
-            self.set_can_change_root_password(False)
+            # Set before the signal below, which re-publishes the completeness.
             self._rootpw_seen = True
+            self.set_can_change_root_password(False)
 
         user_data_list = []
         for user_ksdata in data.user.userList:

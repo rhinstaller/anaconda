@@ -39,7 +39,8 @@ LIBEXEC_SCRIPTS = ["log-capture", "start-module", "apply-updates", "anaconda-pre
                    "run-in-new-session", "anaconda-import-initramfs-certs"]
 
 # Anaconda scripts that should be installed into /usr/bin
-USR_BIN_SCRIPTS = ["anaconda-disable-nm-ibft-plugin", "anaconda-nm-disable-autocons"]
+USR_BIN_SCRIPTS = ["anaconda-disable-nm-ibft-plugin", "anaconda-nm-disable-autocons",
+                   "anaconda-completeness"]
 
 def get_archive_tag(configure, spec):
     tag = ""

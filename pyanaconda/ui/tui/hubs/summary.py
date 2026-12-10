@@ -59,6 +59,10 @@ class SummaryHub(TUIHub):
         else:
             self._checker = DirInstallSpaceChecker(payload)
 
+        # The decision of the headless driver: None if not read yet,
+        # False if the driver did not decide.
+        self._driver_decision = None
+
     def setup(self, args="anaconda"):
         environment = args
         should_schedule = TUIHub.setup(self, environment)
@@ -84,9 +88,57 @@ class SummaryHub(TUIHub):
 
     # override the prompt so that we can skip user input on kickstarts
     # where all the data is in hand.  If not in hand, do the actual prompt.
+    def _get_incomplete_spokes(self):
+        return [spoke for spoke in self._spokes.values()
+                if spoke.mandatory and not spoke.completed]
+
+    def _get_driver_decision(self):
+        """Wait for the decision of the headless driver.
+
+        The driver runs in the backend and starts the installation itself.
+        The spokes are still read: a spoke that is incomplete while the
+        modules say ready is a gap in the module completeness, so log it.
+
+        :return: a DriverDecision or None if the driver did not decide
+        """
+        from pyanaconda.headless_driver import wait_for_headless_driver
+
+        decision = wait_for_headless_driver()
+
+        if decision is None:
+            return None
+
+        incomplete_spokes = self._get_incomplete_spokes()
+
+        if decision.ready and incomplete_spokes:
+            log.warning(
+                "The modules are ready, but these spokes are not completed: %s",
+                ", ".join(spoke.title for spoke in incomplete_spokes)
+            )
+        elif not decision.ready and not incomplete_spokes:
+            log.info("The modules are not ready, but all spokes are completed.")
+
+        return decision
+
     def prompt(self, args=None):
-        incomplete_spokes = [spoke for spoke in self._spokes.values()
-                            if spoke.mandatory and not spoke.completed]
+        start_blockers = []
+
+        if flags.automatedInstall and self._driver_decision is None:
+            self._driver_decision = self._get_driver_decision() or False
+
+        if flags.automatedInstall and self._driver_decision:
+            decision = self._driver_decision
+
+            if decision.started:
+                # The driver has started the installation, show its progress.
+                self.close()
+                return None
+
+            # The driver checked the space already; don't check it again.
+            self._checker = None
+            start_blockers = decision.get_messages()
+
+        incomplete_spokes = self._get_incomplete_spokes()
 
         # Kickstart space check failure either stops the automated install or
         # raises an error when using cmdline mode.
@@ -96,7 +148,7 @@ class SummaryHub(TUIHub):
         # which expects an environment for interactive install) will continue
         # to behave the same, so the user can hit 'b' at the prompt and ignore
         # the warning.
-        if flags.automatedInstall and not incomplete_spokes:
+        if flags.automatedInstall and not start_blockers:
 
             # Check the available space.
             if self._checker and not self._checker.check():
@@ -120,6 +172,13 @@ class SummaryHub(TUIHub):
                 self.close()
                 return None
 
+        # cmdline mode and an automated installation that cannot start raises an error
+        if not flags.ksprompt and start_blockers:
+            errtxt = _("The installation cannot start:") + \
+                     "\n" + "\n".join(start_blockers)
+            log.error("CmdlineError: %s", errtxt)
+            raise CmdlineError(errtxt)
+
         # cmdline mode and incomplete spokes raises and error
         if not flags.ksprompt and incomplete_spokes:
             errtxt = _("The following mandatory spokes are not completed:") + \
@@ -131,7 +190,7 @@ class SummaryHub(TUIHub):
         # input, flip off the automatedInstall flag -- this way installation
         # does not automatically proceed once all spokes are complete, and a
         # user must confirm they want to begin installation
-        if incomplete_spokes:
+        if start_blockers or incomplete_spokes:
             flags.automatedInstall = False
 
         # override the default prompt

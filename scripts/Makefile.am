@@ -22,7 +22,7 @@ dist_scripts_SCRIPTS = run-anaconda anaconda-pre-log-gen log-capture start-modul
 dist_noinst_SCRIPTS  = makeupdates makebumpver
 
 dist_bin_SCRIPTS = anaconda-cleanup instperf anaconda-disable-nm-ibft-plugin \
-                   anaconda-nm-disable-autocons
+                   anaconda-nm-disable-autocons anaconda-completeness
 
 dist_sbin_SCRIPTS    = handle-sshpw
 

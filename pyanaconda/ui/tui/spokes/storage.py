@@ -443,9 +443,8 @@ class StorageSpoke(NormalTUISpoke):
         disks = self._disk_select_module.GetUsableDisks()
         DasdFormatting.run_automatically(disks)
 
-        # Automatically apply the preconfigured partitioning.
-        if flags.automatedInstall and self._is_preconfigured:
-            self.execute()
+        # The preconfigured partitioning of an automated installation is
+        # applied by the headless driver, not by the spoke.
 
         # Storage is ready.
         self._ready = True

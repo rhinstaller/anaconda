@@ -699,6 +699,21 @@ class UsersCompletenessTestCase(unittest.TestCase):
         assert self.users_module.complete is True
         assert self.users_module.incompleteness == []
 
+    def test_complete_with_kickstart_locked_root(self):
+        """Test that a kickstart that only locks root completes the module.
+
+        The kickstart made the decision; the user interfaces never asked again.
+        """
+        emitted = []
+        self.users_module.completeness_changed.connect(lambda: emitted.append(1))
+
+        report = self.users_module.read_kickstart("rootpw --lock")
+        assert report.is_valid()
+
+        assert self.users_module.root_password_is_set is False
+        assert self.users_module.incompleteness == []
+        assert emitted
+
     def test_completeness_is_published_once(self):
         """Test that the completeness is published only when it changes."""
         emitted = []

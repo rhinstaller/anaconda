@@ -54,6 +54,12 @@ class PayloadBase(KickstartBaseModule, Publishable, metaclass=ABCMeta):
         # side payload standard methods and tasks are included in Payloads base class
         self._side_payload = None
 
+        # State of the set up of the sources, for the completeness.
+        # None means that nobody has asked to set up the sources yet.
+        self._sources_set_up = None
+        self._running_set_up_tasks = 0
+        self.sources_set_up_changed = Signal()
+
     @property
     @abstractmethod
     def type(self):
@@ -243,7 +249,48 @@ class PayloadBase(KickstartBaseModule, Publishable, metaclass=ABCMeta):
 
     def set_up_sources_with_task(self):
         """Set up installation sources."""
-        return SetUpSourcesTask(self.sources)
+        return self._track_sources_set_up(SetUpSourcesTask(self.sources))
+
+    @property
+    def sources_set_up(self):
+        """Have the sources been set up?
+
+        :return: None if nobody asked yet or a set up is running,
+                 otherwise True if the last set up succeeded
+        """
+        if self._running_set_up_tasks:
+            return None
+
+        return self._sources_set_up
+
+    def _track_sources_set_up(self, task):
+        """Track the given set up task, so the completeness can follow it.
+
+        The set up is driven from outside of the module, so this is the
+        only place where the module learns that it is still in progress.
+
+        :param task: a task that sets up the sources
+        :return: the same task
+        """
+        def on_started():
+            self._running_set_up_tasks += 1
+            self.sources_set_up_changed.emit()
+
+        def on_stopped():
+            self._running_set_up_tasks = max(0, self._running_set_up_tasks - 1)
+            self.sources_set_up_changed.emit()
+
+        def on_succeeded():
+            self._sources_set_up = True
+
+        def on_failed():
+            self._sources_set_up = False
+
+        task.started_signal.connect(on_started)
+        task.succeeded_signal.connect(on_succeeded)
+        task.failed_signal.connect(on_failed)
+        task.stopped_signal.connect(on_stopped)
+        return task
 
     def tear_down_sources_with_task(self):
         """Tear down installation sources."""

@@ -431,7 +431,7 @@ class DNFModule(PayloadBase):
         task.succeeded_signal.connect(
             lambda: self._set_up_sources_on_success(task.get_result())
         )
-        return task
+        return self._track_sources_set_up(task)
 
     def _set_up_sources_on_success(self, result: SetUpDNFSourcesResult):
         """Update the module based on the configured sources."""

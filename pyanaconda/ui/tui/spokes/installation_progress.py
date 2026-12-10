@@ -25,6 +25,7 @@ from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core.configuration.anaconda import conf
 from pyanaconda.core.i18n import N_, _
 from pyanaconda.flags import flags
+from pyanaconda.modules.common.constants.installation import InstallationStatus
 from pyanaconda.modules.common.constants.services import BOSS, RUNTIME
 from pyanaconda.modules.common.structures.reboot import RebootData
 from pyanaconda.ui.lib.installation_progress_error import InstallationProgressErrorMixin
@@ -59,6 +60,7 @@ class ProgressSpoke(StandaloneTUISpoke, InstallationProgressErrorMixin):
         self._task_proxy = None
         self._stepped = False
         self._installation_failed = False
+        self._installation_done = False
         self.initialize_done()
 
     @property
@@ -90,7 +92,6 @@ class ProgressSpoke(StandaloneTUISpoke, InstallationProgressErrorMixin):
 
     def show_all(self):
         super().show_all()
-        from pyanaconda.core.dbus import DBus
         from pyanaconda.core.threads import thread_manager
 
         # Wait for background threads to finish
@@ -98,19 +99,7 @@ class ProgressSpoke(StandaloneTUISpoke, InstallationProgressErrorMixin):
             print(_("Waiting for %s threads to finish...") % (thread_manager.running - 1))
             thread_manager.wait_all()
 
-        # Start the installation task via DBus
-        boss_proxy = BOSS.get_proxy()
-        task_path = boss_proxy.InstallWithTasks()[0]
-        self._task_proxy = DBus.get_proxy(BOSS.service_name, task_path)
-
-        self._task_proxy.ProgressChanged.connect(self._on_progress_changed)
-        self._task_proxy.ErrorRaised.connect(self._on_error_raised)
-        self._task_proxy.Failed.connect(self._on_installation_failed)
-        self._task_proxy.Stopped.connect(self._on_installation_done)
-
-        self._task_proxy.Start()
-
-        log.debug("The installation has started.")
+        self._start_or_attach_installation()
 
         # This will run until the task is finished.
         loop = App.get_event_loop()
@@ -128,10 +117,55 @@ class ProgressSpoke(StandaloneTUISpoke, InstallationProgressErrorMixin):
             # what it gets, it just quits.
             raise ExitMainLoop()
 
+    def _start_or_attach_installation(self):
+        """Start the installation, or attach to the one that already runs.
+
+        The headless driver may have started the installation already.
+        """
+        from pyanaconda.core.dbus import DBus
+
+        boss_proxy = BOSS.get_proxy()
+        status = boss_proxy.InstallationStatus
+        task_paths = boss_proxy.InstallWithTasks()
+
+        if not task_paths:
+            # The installation has already finished.
+            log.debug("The installation has already finished: %s", status)
+            self._installation_failed = status != InstallationStatus.SUCCEEDED
+            self._installation_done = True
+            self._task_proxy = None
+            loop = App.get_event_loop()
+            loop.enqueue_signal(ScreenReadySignal(self))
+        else:
+            self._task_proxy = DBus.get_proxy(BOSS.service_name, task_paths[0])
+
+            self._task_proxy.ProgressChanged.connect(self._on_progress_changed)
+            self._task_proxy.ErrorRaised.connect(self._on_error_raised)
+            self._task_proxy.Failed.connect(self._on_installation_failed)
+            self._task_proxy.Stopped.connect(self._on_installation_done)
+
+            if status == InstallationStatus.NOT_STARTED:
+                self._task_proxy.Start()
+                log.debug("The installation has started.")
+            elif not self._task_proxy.IsRunning:
+                # It stopped before the signals were connected.
+                self._installation_failed = (
+                    boss_proxy.InstallationStatus != InstallationStatus.SUCCEEDED
+                )
+                self._on_installation_done()
+            else:
+                log.debug("Attached to the running installation.")
+
+
     def _on_installation_failed(self):
         self._installation_failed = True
 
     def _on_installation_done(self):
+        # Attaching to a running installation can report its end twice.
+        if self._installation_done:
+            return
+
+        self._installation_done = True
         log.debug("The installation has finished.")
 
         # Print a new line after the last step.

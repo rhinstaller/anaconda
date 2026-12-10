@@ -78,6 +78,9 @@ class TextUserInterface(ui.UserInterface):
           :parts: 3
     """
 
+    # The progress spoke attaches to a running installation.
+    supports_headless_driver = True
+
     ENVIRONMENT = "anaconda"
 
     def __init__(self, storage, payload,

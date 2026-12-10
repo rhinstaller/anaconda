@@ -20,10 +20,12 @@
 from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core.configuration.anaconda import conf
 from pyanaconda.core.dbus import DBus
+from pyanaconda.core.i18n import _
 from pyanaconda.core.signal import Signal
 from pyanaconda.modules.common.base import KickstartService
 from pyanaconda.modules.common.constants.services import PAYLOADS
 from pyanaconda.modules.common.containers import TaskContainer
+from pyanaconda.modules.common.structures.completeness import IncompletenessReason
 from pyanaconda.modules.payloads.constants import PayloadType
 from pyanaconda.modules.payloads.installation import (
     CopyDriverDisksFilesTask,
@@ -49,6 +51,48 @@ class PayloadsService(KickstartService):
 
         self._active_payload = None
         self.active_payload_changed = Signal()
+
+        self.active_payload_changed.connect(self.notify_completeness_changed)
+        self.record_initial_completeness()
+
+    @property
+    def incompleteness(self):
+        """Reasons why this module is not ready to install.
+
+        The sources are set up from outside of the module, by the main
+        process, after the module is published. Until that has happened,
+        the module is busy rather than unconfigured, so nobody aborts a
+        valid kickstart on a startup race.
+
+        :return: a list of IncompletenessReason
+        """
+        if not self.active_payload:
+            return [
+                IncompletenessReason.for_busy(
+                    "payloads.no-active-payload",
+                    _("Waiting for the installation payload."),
+                )
+            ]
+
+        state = self.active_payload.sources_set_up
+
+        if state is None:
+            return [
+                IncompletenessReason.for_busy(
+                    "payloads.setting-up-sources",
+                    _("Setting up the installation source."),
+                )
+            ]
+
+        if not state:
+            return [
+                IncompletenessReason.for_invalid(
+                    "payloads.source-setup-failed",
+                    _("Failed to set up the installation source."),
+                )
+            ]
+
+        return []
 
     def publish(self):
         """Publish the module."""
@@ -90,6 +134,7 @@ class PayloadsService(KickstartService):
     def activate_payload(self, payload):
         """Activate the payload."""
         self._active_payload = payload
+        payload.sources_set_up_changed.connect(self.notify_completeness_changed)
 
         if self._active_payload.needs_flatpak_side_payload():
             side_payload = self.create_payload(PayloadType.FLATPAK)

@@ -30,7 +30,7 @@ from pyanaconda.core.constants import (
     QUIT_MESSAGE,
     WEBUI_VIEWER_PID_FILE,
 )
-from pyanaconda.core.glib import create_main_loop
+from pyanaconda.core.glib import create_main_loop, timeout_add_seconds
 from pyanaconda.core.path import touch
 from pyanaconda.core.process_watchers import PidWatcher
 from pyanaconda.core.threads import thread_manager
@@ -39,8 +39,15 @@ from pyanaconda.core.util import startProgram
 log = get_module_logger(__name__)
 
 
+# Seconds between two checks of the end of an automated installation.
+INSTALLATION_END_POLL_INTERVAL = 5
+
+
 class CockpitUserInterface(ui.UserInterface):
     """This is the main class for Cockpit user interface."""
+
+    # The Web UI reconnects to a running installation.
+    supports_headless_driver = True
 
     def __init__(self, storage, payload, remote, noauth=False,
                  productTitle="Anaconda",
@@ -151,6 +158,7 @@ class CockpitUserInterface(ui.UserInterface):
                     self._webui_desktop_closed(pid, status)
 
                 PidWatcher().watch_process(proc.pid, on_process_closed)
+                self._watch_installation_end()
                 self._main_loop.run()
 
                 output.seek(0)
@@ -184,9 +192,60 @@ class CockpitUserInterface(ui.UserInterface):
         PidWatcher().watch_process(pid, self._webui_desktop_closed)
 
         self._main_loop = create_main_loop()
+        self._watch_installation_end()
         self._main_loop.run()
 
         log.debug("web-ui: cockpit web view has finished running")
+
+    def _watch_installation_end(self):
+        """Exit when an automated installation ends, if the kickstart asks for it.
+
+        A client exits on its own when it sees the end of an automated
+        installation with a reboot or shutdown action. With the headless
+        driver nobody has to be connected, so the backend does the same.
+        It exits only for an explicit reboot or shutdown in the kickstart,
+        and never after a failure, which is left on screen.
+        """
+        from pyanaconda.flags import flags
+
+        if not flags.automatedInstall:
+            return
+
+        timeout_add_seconds(INSTALLATION_END_POLL_INTERVAL, self._check_installation_end)
+
+    def _check_installation_end(self):
+        """Check the end of the installation.
+
+        :return: True to check again, False to stop checking
+        """
+        from pykickstart.constants import KS_REBOOT, KS_SHUTDOWN
+
+        from pyanaconda.modules.common.constants.installation import InstallationStatus
+        from pyanaconda.modules.common.constants.services import BOSS, RUNTIME
+        from pyanaconda.modules.common.structures.reboot import RebootData
+
+        try:
+            status = BOSS.get_proxy().InstallationStatus
+
+            if status in (InstallationStatus.NOT_STARTED, InstallationStatus.RUNNING):
+                return True
+
+            if status != InstallationStatus.SUCCEEDED:
+                log.debug("web-ui: the installation has not succeeded, staying.")
+                return False
+
+            reboot_data = RebootData.from_structure(RUNTIME.get_proxy().Reboot)
+        except Exception as e:  # pylint: disable=broad-except
+            log.warning("web-ui: cannot check the end of the installation: %s", e)
+            return True
+
+        if reboot_data.action in (KS_REBOOT, KS_SHUTDOWN):
+            log.info("web-ui: the installation has succeeded, exiting as the kickstart asks.")
+            self._main_loop.quit()
+        else:
+            log.debug("web-ui: the installation has succeeded, no reboot was requested.")
+
+        return False
 
     def _webui_desktop_closed(self, pid, status):
         if status != 0:
