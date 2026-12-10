@@ -158,10 +158,21 @@ def device_type_from_autopart(autopart_type):
 def get_supported_autopart_choices():
     """Get the supported autopart choices.
 
+    Only choices allowed by the product profile and supported by Blivet
+    on the current system are returned.
+
     # FIXME: Move this function to the Storage module.
     """
     from blivet.devicefactory import is_supported_device_type
-    return [c for c in AUTOPART_CHOICES if is_supported_device_type(AUTOPART_DEVICE_TYPES[c[1]])]
+
+    from pyanaconda.core.configuration.anaconda import conf
+
+    available_schemes = set(conf.storage.available_schemes)
+    return [
+        choice for choice in AUTOPART_CHOICES
+        if (not available_schemes or choice[1] in available_schemes)
+        and is_supported_device_type(AUTOPART_DEVICE_TYPES[choice[1]])
+    ]
 
 
 def device_matches(spec, devicetree=None, disks_only=False):

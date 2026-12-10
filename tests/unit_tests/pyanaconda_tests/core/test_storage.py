@@ -20,11 +20,41 @@ from unittest.mock import patch
 
 from blivet.size import Size
 from bytesize import ROUND_HALF_UP, KiB
+from pykickstart.constants import AUTOPART_TYPE_LVM, AUTOPART_TYPE_PLAIN
 
-from pyanaconda.core.storage import suggest_swap_size
+from pyanaconda.core.storage import (
+    DEVICE_TYPES,
+    get_supported_autopart_choices,
+    suggest_swap_size,
+)
 
 
 class StorageUtilsTests(unittest.TestCase):
+
+    @patch("pyanaconda.core.configuration.anaconda.conf")
+    @patch("blivet.devicefactory.is_supported_device_type")
+    def test_get_supported_autopart_choices(self, is_supported, mocked_conf):
+        """Only choices available in the profile are returned."""
+        is_supported.return_value = True
+        mocked_conf.storage.available_schemes = [AUTOPART_TYPE_PLAIN]
+
+        choices = get_supported_autopart_choices()
+
+        self.assertEqual([code for _name, code in choices], [AUTOPART_TYPE_PLAIN])
+
+        mocked_conf.storage.available_schemes = [AUTOPART_TYPE_PLAIN, AUTOPART_TYPE_LVM]
+        is_supported.side_effect = lambda device_type: device_type != DEVICE_TYPES.LVM
+
+        choices = get_supported_autopart_choices()
+
+        self.assertEqual([code for _name, code in choices], [AUTOPART_TYPE_PLAIN])
+
+        mocked_conf.storage.available_schemes = []
+        is_supported.side_effect = None
+
+        choices = get_supported_autopart_choices()
+
+        self.assertEqual(len(choices), 4)
 
     def _suggest_swap_size(self, *args, **kwargs):
         """Round the suggested swap size for easier comparison."""

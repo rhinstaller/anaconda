@@ -10,6 +10,7 @@ from pykickstart.constants import AUTOPART_TYPE_BTRFS
 
 from pyanaconda.core.configuration.storage import PartitioningScheme
 from pyanaconda.modules.storage.partitioning.schemes import (
+    get_default_partitioning_scheme,
     get_default_partitioning_scheme_name,
     get_supported_file_system_types,
     get_supported_partitioning_schemes,
@@ -46,9 +47,54 @@ class PartitioningSchemesTestCase(unittest.TestCase):
         self.assertIn("LVM", ids)
 
     @patch("pyanaconda.modules.storage.partitioning.schemes.conf")
-    def test_get_default_partitioning_scheme_name(self, mocked_conf):
+    @patch("pyanaconda.modules.storage.partitioning.schemes._is_supported_autopart_type")
+    def test_get_supported_partitioning_schemes_filters_available(self, is_supported, mocked_conf):
+        """A scheme not enabled by the profile is not reported."""
+        is_supported.return_value = True
+        mocked_conf.storage.available_schemes = [
+            PartitioningScheme.PLAIN.value,
+            PartitioningScheme.LVM.value,
+        ]
+
+        ids = [scheme.scheme_id for scheme in get_supported_partitioning_schemes()]
+
+        self.assertEqual(ids, ["PLAIN", "LVM"])
+
+    @patch("pyanaconda.modules.storage.partitioning.schemes.conf")
+    @patch("pyanaconda.modules.storage.partitioning.schemes._is_supported_autopart_type")
+    def test_get_default_partitioning_scheme_name(self, is_supported, mocked_conf):
+        is_supported.return_value = True
+        mocked_conf.storage.available_schemes = []
         mocked_conf.storage.default_scheme = PartitioningScheme.BTRFS.value
         self.assertEqual(get_default_partitioning_scheme_name(), "BTRFS")
+
+    @patch("pyanaconda.modules.storage.partitioning.schemes.conf")
+    @patch("pyanaconda.modules.storage.partitioning.schemes._is_supported_autopart_type")
+    def test_get_default_partitioning_scheme_name_falls_back(self, is_supported, mocked_conf):
+        """Use the available scheme when the configured default is not allowed."""
+        is_supported.return_value = True
+        mocked_conf.storage.default_scheme = PartitioningScheme.LVM.value
+        mocked_conf.storage.available_schemes = [PartitioningScheme.BTRFS.value]
+
+        self.assertEqual(get_default_partitioning_scheme_name(), "BTRFS")
+
+    @patch("pyanaconda.modules.storage.partitioning.schemes.conf")
+    @patch("pyanaconda.modules.storage.partitioning.schemes._is_supported_autopart_type")
+    def test_get_default_partitioning_scheme(self, is_supported, mocked_conf):
+        is_supported.return_value = True
+        mocked_conf.storage.available_schemes = []
+        mocked_conf.storage.default_scheme = PartitioningScheme.BTRFS.value
+        self.assertEqual(get_default_partitioning_scheme(), AUTOPART_TYPE_BTRFS)
+
+    @patch("pyanaconda.modules.storage.partitioning.schemes.conf")
+    @patch("pyanaconda.modules.storage.partitioning.schemes._is_supported_autopart_type")
+    def test_get_default_partitioning_scheme_falls_back(self, is_supported, mocked_conf):
+        """Use the only available scheme, even if it is not the configured default."""
+        is_supported.return_value = True
+        mocked_conf.storage.default_scheme = PartitioningScheme.LVM.value
+        mocked_conf.storage.available_schemes = [PartitioningScheme.BTRFS.value]
+
+        self.assertEqual(get_default_partitioning_scheme(), AUTOPART_TYPE_BTRFS)
 
     def test_get_supported_file_system_types(self):
         types = get_supported_file_system_types()

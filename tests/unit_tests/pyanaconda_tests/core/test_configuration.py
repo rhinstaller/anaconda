@@ -43,7 +43,7 @@ from pyanaconda.core.configuration.base import (
     write_config,
 )
 from pyanaconda.core.configuration.payload import PayloadSection
-from pyanaconda.core.configuration.storage import StorageSection
+from pyanaconda.core.configuration.storage import PartitioningScheme, StorageSection
 from pyanaconda.core.configuration.ui import UserInterfaceSection
 from pyanaconda.core.constants import (
     GEOLOC_DEFAULT_PROVIDER,
@@ -430,6 +430,19 @@ class AnacondaConfigurationTestCase(unittest.TestCase):
                 'min': Size("512 MiB"),
                 'free': Size("50 GiB"),
             }
+        ]
+
+    def test_override_available_schemes(self):
+        conf = AnacondaConfiguration.from_defaults()
+
+        with tempfile.NamedTemporaryFile("w") as f:
+            f.write("[Storage]\navailable_schemes =\n    BTRFS\n    LVM\n")
+            f.flush()
+            conf.read(f.name)
+
+        assert conf.storage.available_schemes == [
+            PartitioningScheme.BTRFS.value,
+            PartitioningScheme.LVM.value,
         ]
 
     def test_convert_partitioning(self):
