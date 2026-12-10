@@ -542,6 +542,9 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Thu Dec 10 2026 github-actions <github-actions@github.com> - 46.11-1
+- Don't fail when RPM is missing in the installer image (kkoukiou)
+
 * Wed Dec 09 2026 github-actions <github-actions@github.com> - 46.10-1
 - Ship rsyslog configuration for installer images (adamkankovsky)
 - Document Fedora Web UI browser selection (adamkankovsky)
