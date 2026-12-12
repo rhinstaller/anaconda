@@ -650,7 +650,7 @@ class DeviceTreeViewer(ABC):
         )
 
         # Platform partitions are required except for /boot partiotion which is recommended
-        for p in platform.partitions:
+        for p in self.storage.bootloader.get_partition_specs(platform.partitions):
             if p:
                 constraint = self._get_mount_point_constraints_data(p)
                 if p.mountpoint == "/boot":

@@ -17,12 +17,16 @@
 #
 import os
 import re
+import shutil
+import tempfile
+from pathlib import Path
 
 from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core import util
 from pyanaconda.core.configuration.anaconda import conf
 from pyanaconda.core.i18n import _
 from pyanaconda.core.kernel import kernel_arguments
+from pyanaconda.core.os_release import get_os_release_value
 from pyanaconda.core.path import join_paths
 from pyanaconda.core.product import get_product_name
 from pyanaconda.modules.storage.bootloader.base import BootLoaderError
@@ -55,7 +59,8 @@ class EFIBase:
     def _efi_config_dir(self):
         return "efi/EFI/{}".format(conf.bootloader.efi_dir)
 
-    def get_fw_platform_size(self):
+    @staticmethod
+    def get_fw_platform_size():
         try:
             with open("/sys/firmware/efi/fw_platform_size", "r") as f:
                 value = f.readline().strip()
@@ -208,7 +213,8 @@ class EFIGRUB(EFIBase, GRUB2):
 class EFISystemdBoot(EFIBase, SystemdBoot):
     """EFI Systemd-boot"""
     _packages_common = ["efibootmgr", "systemd-udev", "systemd-boot", "sdubby"]
-    _packages64 = []
+    _first_fedora_shim_release = 46
+    _efi_arch = None
 
     def __init__(self):
         super().__init__()
@@ -220,7 +226,15 @@ class EFISystemdBoot(EFIBase, SystemdBoot):
 
     @property
     def packages(self):
-        return self._packages64 + self._packages_common
+        if conf.bootloader.efi_dir == "fedora":
+            return self._packages_common + [
+                f"(shim-{self._efi_arch} if fedora-release-common >= {self._first_fedora_shim_release})"
+            ]
+        return self._packages_common
+
+    @property
+    def _efi_binary(self):
+        return f"\\shim{self._efi_arch}.efi"
 
     @property
     def efi_config_file(self):
@@ -241,13 +255,52 @@ class EFISystemdBoot(EFIBase, SystemdBoot):
         super().write_config()
 
     def install(self, args=None):
-        log.info("efi.py: (systemd) install")
-        # force the resolution order, we don't want to:
-        #   efibootmgr remove old "fedora"
-        #   or use efiboot mgr to install a new one
-        # lets just use `bootctl install` directly.
-        # which will fix the efi boot variables too.
-        SystemdBoot.install(self)
+        if conf.bootloader.efi_dir != "fedora":
+            return SystemdBoot.install(self)
+
+        sysroot = conf.target.system_root
+        os_id = get_os_release_value("ID", sysroot=sysroot)
+        if os_id and os_id != "fedora":
+            return SystemdBoot.install(self)
+        release = get_os_release_value("VERSION_ID", sysroot=sysroot)
+        if not os_id or not release or not release.isdecimal():
+            raise BootLoaderError(_("Could not determine the installed Fedora release."))
+        if int(release) < self._first_fedora_shim_release:
+            return SystemdBoot.install(self)
+
+        # The Fedora RPM trigger stages its signed component but does not
+        # configure the ESP from a chroot. `bootctl install` would replace
+        # the removable-media shim and register systemd-boot directly.
+        root = Path(sysroot)
+        esp = root / "boot/efi"
+        if not esp.is_mount():
+            raise BootLoaderError(_("The target EFI System Partition is not mounted."))
+        if not (esp / "EFI/fedora" / self._efi_binary[1:]).is_file():
+            raise BootLoaderError(_("Fedora shim was not installed on the EFI System Partition."))
+
+        rc, version = util.execProgram("rpm", ["-q", "--qf", "%{VERSION}-%{RELEASE}", "systemd-boot"],
+                                       root=conf.target.system_root, filter_stderr=True)
+        if rc or not version.strip():
+            raise BootLoaderError(_("Could not identify the installed systemd-boot component."))
+        component = root / "usr/lib/efi/systemd-boot" / version.strip() / "EFI"
+        options = Path("fedora/options.csv")
+        try:
+            destination = esp / "EFI"
+            if (destination / options).exists() and \
+                    (destination / options).read_bytes() != (component / options).read_bytes():
+                raise BootLoaderError(_("The EFI System Partition contains custom Fedora shim options."))
+            for relative in (Path(f"systemd/systemd-boot{self._efi_arch}.efi"), options):
+                target = destination / relative
+                target.parent.mkdir(exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                    staged = Path(tmp) / target.name
+                    shutil.copyfile(component / relative, staged)
+                    staged.replace(target)
+        except OSError as e:
+            raise BootLoaderError(_("Failed to install Fedora's systemd-boot component: {}").format(e)) from e
+
+        # Use the same shim registration and keep-boot-order policy as GRUB.
+        EFIBase.install(self)
 
 
 class Aarch64EFIGRUB(EFIGRUB):
@@ -261,18 +314,10 @@ class Aarch64EFIGRUB(EFIGRUB):
 
 class Aarch64EFISystemdBoot(EFISystemdBoot):
     _serial_consoles = ["ttyAMA", "ttyS"]
-    _efi_binary = "\\systemd-bootaa64.efi"
-
-    def __init__(self):
-        super().__init__()
-        self._packages64 = []
+    _efi_arch = "aa64"
 
 class X64EFISystemdBoot(EFISystemdBoot):
-    _efi_binary = "\\systemd-bootx64.efi"
-
-    def __init__(self):
-        super().__init__()
-        self._packages64 = []
+    _efi_arch = "x64"
 
 
 
