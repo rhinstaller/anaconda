@@ -18,6 +18,10 @@ The ISO volume label follows the selected variant (``Fedora-E-dvd-...`` or
 Both variants are network installers and download the installed system's
 packages from repositories; this does not build an offline Server DVD.
 
+On Rawhide, ``FEDORA_VARIANT=IoT`` selects ``iot-installer``. It embeds the
+OSTree payload from the official Rawhide IoT compose for the build host's
+architecture and uses Image Builder's default ISO label.
+
 The freshly built Anaconda RPMs are made available to it as a build-time-only
 repository via ``--extra-repo``.
 Missing rebuilt Anaconda RPMs or a failed copy abort the build rather than
@@ -34,9 +38,10 @@ In a pull request comment, use::
 
     /build-image --boot.iso Server
     /build-image --boot.iso Server --webui
+    /build-image --boot.iso IoT --webui
 
 The manual **Build images** workflow has a ``boot_variant`` choice with
-``Everything`` and ``Server`` options. Everything remains the default.
+``Everything``, ``Server``, and ``IoT`` options. Everything remains the default.
 Like ``--live``, ``--boot.iso`` accepts a variant immediately after the option.
 
 For a local build, after building the Anaconda RPMs and ISO creator container::

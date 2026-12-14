@@ -8,7 +8,7 @@
 # Build a bootable image from a PR triggered by a "/build-image" comment or manually.
 #
 # Choose type of the image with these options:
-# --boot.iso [variant]  (Everything or Server on Fedora; network installer)
+# --boot.iso [variant]  (Everything, Server, IoT)
 # --live [variant]  (Workstation, KDE, Xfce, Cinnamon, MATE, LXDE, LXQt, Sway, Budgie, i3)
 # --updates.img
 #
@@ -35,12 +35,13 @@ on:
   workflow_dispatch:
     inputs:
       boot_variant:
-        description: Boot ISO flavor (network installer)
+        description: Boot ISO flavor
         type: choice
         default: Everything
         options:
           - Everything
           - Server
+          - IoT
 
 permissions:
   contents: read
@@ -122,8 +123,8 @@ jobs:
             BOOT_VARIANT="${BASH_REMATCH[2]}"
           fi
           case "$BOOT_VARIANT" in
-            Everything|Server) ;;
-            *) echo "::error::Unsupported boot variant (expected Everything or Server)"; exit 1 ;;
+            Everything|Server|IoT) ;;
+            *) echo "::error::Unsupported boot variant (expected Everything, Server or IoT)"; exit 1 ;;
           esac
 
           # Extract --image parameter if present
