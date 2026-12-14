@@ -63,20 +63,34 @@ fi
 # very container is already the current Rawhide version number, so use that
 # regardless of whether CI_TAG says "fedora-rawhide" or "fedora-<N>".
 IMAGE_BUILDER_DISTRO="${ID}-${VERSION_ID}"
+FEDORA_VARIANT="${FEDORA_VARIANT:-Everything}"
+ISO_VOLID=""
+OSTREE_ARGS=()
 
 # Match Fedora's pungi-fedora installer labels, including the
 # "dvd" marker used by libosinfo to identify installation media.
 # https://forge.fedoraproject.org/releng/pungi-fedora/src/branch/main/fedora.conf
 # ELN uses its own label without a version.
 # $arch is expanded by image-builder for the selected target architecture.
-if [ "$CI_TAG" = "fedora-eln" ]; then
+if [ "$FEDORA_VARIANT" = "IoT" ]; then
+    if [ "$CI_TAG" != "fedora-rawhide" ]; then
+        echo "The IoT boot ISO is only available for Fedora Rawhide" >&2
+        exit 1
+    fi
+    IMAGE_TYPE="iot-installer"
+    # Use the same OSTree payload as the official Rawhide IoT compose.
+    OSTREE_ARGS=(
+        --ostree-url https://kojipkgs.fedoraproject.org/compose/iot/repo/
+        --ostree-ref "fedora/rawhide/$(uname -m)/iot"
+    )
+elif [ "$CI_TAG" = "fedora-eln" ]; then
     ISO_VOLID="Fedora-ELN-\$arch-dvd"
     # ELN (distro "eln-11") follows the RHEL image definitions, which name
     # the generic network-install boot.iso "network-installer".
     IMAGE_TYPE="network-installer"
 else
     # The flavors select Fedora-specific installer package sets and labels.
-    case "${FEDORA_VARIANT:-Everything}" in
+    case "$FEDORA_VARIANT" in
         Everything)
             IMAGE_TYPE="everything-network-installer"
             ISO_VARIANT_LABEL="E"
@@ -86,7 +100,7 @@ else
             ISO_VARIANT_LABEL="S"
             ;;
         *)
-            echo "Unsupported FEDORA_VARIANT: $FEDORA_VARIANT (expected Everything or Server)" >&2
+            echo "Unsupported FEDORA_VARIANT: $FEDORA_VARIANT (expected Everything, Server or IoT)" >&2
             exit 1
             ;;
     esac
@@ -98,12 +112,16 @@ else
 fi
 
 # Let image-builder set both the ISO volume ID and the bootloader's stage2
-# reference through the supported customizations.iso blueprint option.
+# reference through the customizations.iso blueprint option. The IoT
+# installer doesn't support that option and uses its own label.
 BLUEPRINT=/tmp/installer-blueprint.toml
-cat > "$BLUEPRINT" <<EOF
+: > "$BLUEPRINT"
+if [ -n "$ISO_VOLID" ]; then
+    cat >> "$BLUEPRINT" <<EOF
 [customizations.iso]
 volume_id = "${ISO_VOLID}"
 EOF
+fi
 
 if [ "${IMAGE_BUILDER_WEBUI:-0}" = "1" ]; then
     cat >> "$BLUEPRINT" <<'EOF'
@@ -125,6 +143,7 @@ mkdir -p output
 image-builder build "$IMAGE_TYPE" \
       --distro "$IMAGE_BUILDER_DISTRO" \
       --blueprint "$BLUEPRINT" \
+      "${OSTREE_ARGS[@]}" \
       "${LOCAL_REPO_ARGS[@]}" \
       --output-dir output \
       "$@" || {
