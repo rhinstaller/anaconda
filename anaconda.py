@@ -500,6 +500,9 @@ if __name__ == "__main__":
         target=wait_for_connecting_NM_thread
     )
 
+    # Start the user instance of systemd and the session bus.
+    display.start_user_systemd()
+
     # Start the interface
     display.setup_display(anaconda, opts)
 
