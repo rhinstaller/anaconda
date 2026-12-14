@@ -984,16 +984,27 @@ class DeviceTreeInterfaceTestCase(unittest.TestCase):
         root_device = StorageDevice("dev1", fmt=get_format("ext4"))
         swap_device = StorageDevice("dev2", fmt=get_format("swap"))
 
+        rolling_device = StorageDevice("dev3", fmt=get_format("ext4"))
+
         self.storage.roots = [Root(
             name="My Linux",
             devices=[root_device, swap_device],
             mounts={"/": root_device},
+        ), Root(
+            product="Arch Linux",
+            arch="x86_64",
+            devices=[rolling_device],
+            mounts={"/": rolling_device},
         )]
 
         assert self.interface.GetExistingSystems() == [{
             'os-name': get_variant(Str, 'My Linux'),
             'devices': get_variant(List[Str], ['dev1', 'dev2']),
             'mount-points': get_variant(Dict[Str, Str], {'/': 'dev1'}),
+        }, {
+            'os-name': get_variant(Str, 'Arch Linux for x86_64'),
+            'devices': get_variant(List[Str], ['dev3']),
+            'mount-points': get_variant(Dict[Str, Str], {'/': 'dev3'}),
         }]
 
     def test_get_existing_systems_windows(self):

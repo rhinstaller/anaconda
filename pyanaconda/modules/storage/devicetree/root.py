@@ -359,13 +359,20 @@ class Root:
             return self._name
 
         # Or generate a translated name.
-        if not self._product or not self._version or not self._arch:
+        if not self._product or not self._arch:
             return _("Unknown Linux")
 
+        # The version is optional, for example, for rolling releases.
         if "linux" in self._product.lower():
-            template = _("{product} {version} for {arch}")
+            if self._version:
+                template = _("{product} {version} for {arch}")
+            else:
+                template = _("{product} for {arch}")
         else:
-            template = _("{product} Linux {version} for {arch}")
+            if self._version:
+                template = _("{product} Linux {version} for {arch}")
+            else:
+                template = _("{product} Linux for {arch}")
 
         return template.format(
             product=self._product,
