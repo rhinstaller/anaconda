@@ -61,6 +61,39 @@ WAYLAND_TIMEOUT_ADVICE = \
     "Enforce text mode when installing from remote media with the inst.text boot option."
 #  on RHEL also: "Use the customer portal download URL in ilo/drac devices for greater speed."
 
+
+def start_user_systemd():
+    """Start the user instance of systemd.
+
+    The user instance of systemd will launch dbus-broker and start a session
+    bus at XDG_RUNTIME_DIR/bus, where services based on GLib can find it.
+    Services started by Anaconda can need a session bus - for example, the
+    Flatpak payload module talks to the OCI registry authenticator over it.
+    Without a running session bus, such services would try to autolaunch one
+    with the dbus-launch utility, which is not available in the installation
+    environment.
+
+    The user instance of systemd is also started by pam_systemd.so during
+    a graphical session setup, but text mode installs don't run a PAM session,
+    so it has to be started manually here. Always start it via the
+    user@.service unit, so that this call and the graphical session setup
+    converge on the same user manager instance - starting an already active
+    unit is a no-op instead of creating a competing one.
+    """
+    if not conf.system.can_start_user_systemd:
+        log.debug("Don't start the user instance of systemd.")
+        return
+
+    # Start the user instance of systemd as a proper systemd unit. The unit
+    # also takes care of creating XDG_RUNTIME_DIR and launching dbus-broker,
+    # which starts the session bus at XDG_RUNTIME_DIR/bus.
+    ret = util.execWithRedirect(
+        "systemctl", ["start", "user@{}.service".format(os.geteuid())]
+    )
+    if ret != 0:
+        log.error("Failed to start the user instance of systemd: %s", ret)
+
+
 # RDP
 
 def ask_rd_question(anaconda, message):
