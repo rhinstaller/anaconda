@@ -992,7 +992,6 @@ class DeviceTreeInterfaceTestCase(unittest.TestCase):
             mounts={"/": root_device},
         ), Root(
             product="Arch Linux",
-            arch="x86_64",
             devices=[rolling_device],
             mounts={"/": rolling_device},
         )]
@@ -1002,7 +1001,7 @@ class DeviceTreeInterfaceTestCase(unittest.TestCase):
             'devices': get_variant(List[Str], ['dev1', 'dev2']),
             'mount-points': get_variant(Dict[Str, Str], {'/': 'dev1'}),
         }, {
-            'os-name': get_variant(Str, 'Arch Linux for x86_64'),
+            'os-name': get_variant(Str, 'Arch Linux'),
             'devices': get_variant(List[Str], ['dev3']),
             'mount-points': get_variant(Dict[Str, Str], {'/': 'dev3'}),
         }]
