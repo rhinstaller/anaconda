@@ -160,7 +160,7 @@ def _find_existing_installations(devicetree):
             device.teardown()
             continue
 
-        architecture, product, version = get_release_string(chroot=chroot_path)
+        product, version = get_release_string(chroot=chroot_path)
         (mounts, devices, mountopts) = _parse_fstab(devicetree, chroot=chroot_path)
         blivet_util.umount(mountpoint=sysroot)
 
@@ -180,7 +180,6 @@ def _find_existing_installations(devicetree):
         roots.append(Root(
             product=product,
             version=version,
-            arch=architecture,
             devices=devices,
             mounts=mounts,
             mountopts=mountopts,
@@ -210,18 +209,13 @@ def get_release_string(chroot):
     a previously mounted filesystem for several files.  The filesystem must
     be mounted under the target physical root.
 
-    :returns: The machine's arch, distribution name, and distribution version
+    :returns: The distribution name and distribution version
     or None for any parts that cannot be determined
-    :rtype: (string, string, string)
+    :rtype: (string, string)
     """
     rel_name = None
     rel_ver = None
     sysroot = chroot
-
-    try:
-        rel_arch = blivet_util.capture_output(["arch"], root=sysroot).strip()
-    except OSError:
-        rel_arch = None
 
     try:
         filename = "%s/etc/os-release" % sysroot
@@ -230,7 +224,7 @@ def get_release_string(chroot):
     except ValueError:
         pass
 
-    return rel_arch, rel_name, rel_ver
+    return rel_name, rel_ver
 
 
 def _release_from_os_release(fn):
@@ -331,14 +325,13 @@ def _parse_fstab(devicetree, chroot):
 class Root:
     """A root represents an existing OS installation."""
 
-    def __init__(self, name=None, product=None, version=None, arch=None, devices=None,
+    def __init__(self, name=None, product=None, version=None, devices=None,
                  mounts=None, mountopts=None):
         """Create a new OS representation.
 
         :param name: a name of the OS or None
         :param product: a distribution name or None
         :param version: a distribution version or None
-        :param arch: a machine's architecture or None
         :param devices: a list of all devices
         :param mounts: a dictionary of mount points and devices
         :param mountopts: a dictionary of mount points and its mount options
@@ -346,7 +339,6 @@ class Root:
         self._name = name
         self._product = product
         self._version = version
-        self._arch = arch
         self._devices = devices or []
         self._mounts = mounts or {}
         self._mountopts = mountopts or {}
@@ -359,25 +351,24 @@ class Root:
             return self._name
 
         # Or generate a translated name.
-        if not self._product or not self._arch:
+        if not self._product:
             return _("Unknown Linux")
 
         # The version is optional, for example, for rolling releases.
         if "linux" in self._product.lower():
             if self._version:
-                template = _("{product} {version} for {arch}")
+                template = _("{product} {version}")
             else:
-                template = _("{product} for {arch}")
+                template = "{product}"
         else:
             if self._version:
-                template = _("{product} Linux {version} for {arch}")
+                template = _("{product} Linux {version}")
             else:
-                template = _("{product} Linux for {arch}")
+                template = _("{product} Linux")
 
         return template.format(
             product=self._product,
-            version=self._version,
-            arch=self._arch
+            version=self._version
         )
 
     @property
