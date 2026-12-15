@@ -20,7 +20,9 @@ import os
 import shlex
 
 from blivet import util as blivet_util
-from blivet.errors import FSError, StorageError
+from blivet.devicelibs.gpt import gpt_part_uuid_for_mountpoint
+from blivet.devices import PartitionDevice
+from blivet.errors import FSError, GPTVolUUIDError, StorageError
 from blivet.fstab import FSTabManager
 from blivet.storage_log import log_exception_info
 
@@ -151,11 +153,19 @@ def _find_existing_installations(devicetree):
             blivet_util.umount(mountpoint=sysroot)
             continue
 
+        # The root file system doesn't have to be in /etc/fstab if it
+        # follows the Discoverable Partitions Specification.
+        discoverable_root = os.access(sysroot + "/etc/os-release", os.R_OK) \
+            and _is_discoverable_root(device)
+
         # Find the root filesystem by locating /etc/fstab
         # This handles deployments where the root filesystem is nested (such as atomic OSTree deployments)
-        chroot_path = _find_root_from_fstab(sysroot) or sysroot
+        if discoverable_root:
+            chroot_path = sysroot
+        else:
+            chroot_path = _find_root_from_fstab(sysroot) or sysroot
 
-        if not os.access(chroot_path + "/etc/fstab", os.R_OK):
+        if not os.access(chroot_path + "/etc/fstab", os.R_OK) and not discoverable_root:
             blivet_util.umount(mountpoint=sysroot)
             device.teardown()
             continue
@@ -163,6 +173,10 @@ def _find_existing_installations(devicetree):
         product, version = get_release_string(chroot=chroot_path)
         (mounts, devices, mountopts) = _parse_fstab(devicetree, chroot=chroot_path)
         blivet_util.umount(mountpoint=sysroot)
+
+        if "/" not in mounts and discoverable_root:
+            mounts["/"] = device
+            devices.append(device)
 
         if not mounts and not devices:
             # empty /etc/fstab. weird, but I've seen it happen.
@@ -186,6 +200,23 @@ def _find_existing_installations(devicetree):
         ))
 
     return roots
+
+
+def _is_discoverable_root(device):
+    """Is the device on a discoverable root partition?
+
+    :param device: a device with the root file system
+    :return: True or False
+    """
+    try:
+        root_type = gpt_part_uuid_for_mountpoint("/")
+    except GPTVolUUIDError:
+        return False
+
+    return any(
+        isinstance(d, PartitionDevice) and d.part_type_uuid == root_type
+        for d in device.ancestors
+    )
 
 
 def _find_root_from_fstab(mountpoint):
