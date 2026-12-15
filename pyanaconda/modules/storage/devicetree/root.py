@@ -285,7 +285,11 @@ def _release_from_os_release(fn):
                 # Throw away the "=".
                 parser.get_token()
                 rel_name = parser.get_token().strip("'\"")
-            elif key == "VERSION_ID":
+            elif key == "VERSION":
+                # Throw away the "=".
+                parser.get_token()
+                rel_ver = parser.get_token().strip("'\"")
+            elif key == "VERSION_ID" and not rel_ver:
                 # Throw away the "=".
                 parser.get_token()
                 rel_ver = parser.get_token().strip("'\"")
