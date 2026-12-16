@@ -21,6 +21,8 @@
 #  Author(s):  Jiri Konecny <jkonecny@redhat.com>
 #
 
+import warnings
+
 import gi
 
 gi.require_version("GLib", "2.0")
@@ -59,6 +61,16 @@ from gi.repository.GLib import (
 from pyanaconda.anaconda_loggers import get_module_logger
 
 log = get_module_logger(__name__)
+
+# PyGObject can emit this warning repeatedly while running a GLib event loop.
+# Suppress it in both the main installer and D-Bus modules until PyGObject fixes it:
+# https://gitlab.gnome.org/GNOME/pygobject/-/work_items/697
+warnings.filterwarnings(
+    "ignore",
+    message=r"'asyncio\.get_event_loop_policy' is deprecated",
+    category=DeprecationWarning,
+    module=r"^gi\.events$",
+)
 
 
 __all__ = [
