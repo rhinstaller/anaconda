@@ -18,7 +18,7 @@
 # Red Hat Author(s): Vendula Poncova <vponcova@redhat.com>
 #
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from blivet.devices import DiskDevice, StorageDevice
 from blivet.flags import flags as blivet_flags
@@ -338,3 +338,42 @@ class ManualPartitioningTaskTestCase(unittest.TestCase):
 
         assert root.format.options == "subvol=root"
         assert home.format.options == "subvol=home"
+
+    def test_swap_devices_added_to_fstab(self):
+        """Swap devices with the "none" and "swap" mount points are added to fstab.
+
+        The "none" mount point is used by kickstart and TUI,
+        the "swap" mount point is used by the Web UI.
+        """
+        swap_none = Mock()
+        swap_none.format.type = "swap"
+        swap_none.format.mountable = False
+
+        swap_webui = Mock()
+        swap_webui.format.type = "swap"
+        swap_webui.format.mountable = False
+
+        swap_unassigned = Mock()
+        swap_unassigned.format.type = "swap"
+        swap_unassigned.format.mountable = False
+
+        storage = _mock_storage_for_mount_devices({
+            "dev_swap_none": swap_none,
+            "dev_swap_webui": swap_webui,
+            "dev_swap_unassigned": swap_unassigned,
+        })
+        requests = [
+            _mount_point_request("dev_swap_none", "none", ""),
+            _mount_point_request("dev_swap_webui", "swap", ""),
+            # A request without a mount point does not use the swap device.
+            _mount_point_request("dev_swap_unassigned", "", ""),
+        ]
+
+        ManualPartitioningTask(storage, requests)._configure_partitioning(storage)
+
+        storage.add_fstab_swap.assert_has_calls(
+            [call(swap_none), call(swap_webui)], any_order=True
+        )
+        # Only the explicitly requested swaps are added to fstab, existing
+        # swap partitions that were not assigned must be ignored (RHEL-61460).
+        assert storage.add_fstab_swap.call_count == 2
