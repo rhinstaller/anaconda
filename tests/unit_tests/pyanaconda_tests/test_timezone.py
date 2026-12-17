@@ -17,7 +17,7 @@
 #
 import unittest
 from collections import OrderedDict
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from freezegun import freeze_time
 
@@ -206,3 +206,20 @@ class TimeInitialization(unittest.TestCase):
 
         assert timezone_proxy.IsUTC is True
         exec_mock.assert_not_called()
+
+    @freeze_time("2020-01-01")
+    def test_rtc_fallback_on_unsynchronized_clock(self):
+        timezone_proxy = Mock(IsUTC=False)
+        with (
+            patch.object(timezone.arch, "is_s390", return_value=False),
+            patch.object(timezone.flags, "automatedInstall", True),
+            patch.object(timezone, "is_system_clock_synchronized", return_value=False),
+            patch.object(timezone.os.path, "getmtime", return_value=1700000000),
+            patch.object(timezone, "execWithRedirect") as exec_mock,
+        ):
+            timezone.time_initialize(timezone_proxy)
+
+        assert exec_mock.call_args_list == [
+            call("hwclock", ["--hctosys", "--localtime"]),
+            call("/usr/bin/date", ["--set=@1700000000"]),
+        ]

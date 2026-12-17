@@ -22,7 +22,7 @@
 import os
 import unittest
 from textwrap import dedent
-from unittest.mock import Mock, PropertyMock, mock_open, patch
+from unittest.mock import Mock, PropertyMock, call, mock_open, patch
 
 from pyanaconda.core.constants import (
     GEOLOC_CONNECTION_TIMEOUT,
@@ -34,6 +34,7 @@ from pyanaconda.startup_utils import (
     apply_geolocation_result,
     check_if_geolocation_should_be_used,
     fallback_to_tui_if_gtk_ui_is_not_available,
+    initialize_system_clock,
     print_dracut_errors,
     start_geolocation_conditionally,
     wait_for_geolocation_and_use,
@@ -61,6 +62,33 @@ class StartupUtilsTestCase(unittest.TestCase):
         logger_mock = Mock()
         print_dracut_errors(logger_mock)
         logger_mock.assert_not_called()
+
+    def test_restore_rtc_before_starting_chronyd(self):
+        timezone_proxy = Mock(NTPEnabled=True, TimeSources=[])
+        effects = Mock()
+
+        with (
+            patch("pyanaconda.startup_utils.conf") as conf_mock,
+            patch("pyanaconda.startup_utils.flags.rescue_mode", False),
+            patch("pyanaconda.startup_utils.is_module_available", return_value=True),
+            patch("pyanaconda.startup_utils.TIMEZONE") as timezone_mock,
+            patch("pyanaconda.startup_utils.thread_manager.add_thread") as add_thread,
+            patch("pyanaconda.startup_utils.start_service", effects.start_service),
+            patch("pyanaconda.timezone.time_initialize", effects.restore_rtc),
+        ):
+            conf_mock.system.can_initialize_system_clock = True
+            conf_mock.system.can_set_time_synchronization = True
+            timezone_mock.get_proxy.return_value = timezone_proxy
+            initialize_system_clock()
+
+            # Run the scheduled worker synchronously and check both clock writers.
+            assert effects.mock_calls == []
+            worker = add_thread.call_args.kwargs
+            worker["target"](*worker["args"])
+            assert effects.mock_calls == [
+                call.restore_rtc(timezone_proxy),
+                call.start_service("chronyd"),
+            ]
 
 
 class StartupUtilsGeolocTestCase(unittest.TestCase):

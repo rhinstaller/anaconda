@@ -549,7 +549,7 @@ if __name__ == "__main__":
             target=reset_storage
         )
 
-    # Initialize the system clock.
+    # Initialize the clock before starting network time synchronization.
     startup_utils.initialize_system_clock()
 
     if flags.rescue_mode:
@@ -595,9 +595,6 @@ if __name__ == "__main__":
 
     # initialize geolocation and start geolocation lookup if possible and enabled
     geoloc_task_proxy = startup_utils.start_geolocation_conditionally(opts)
-
-    # setup ntp servers and start NTP daemon if not requested otherwise
-    startup_utils.start_chronyd()
 
     # Finish the initialization of the setup on boot action.
     # This should be done sooner and somewhere else once it is possible.
