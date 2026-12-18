@@ -72,7 +72,7 @@ BuildRequires: gdk-pixbuf2-devel
 BuildRequires: libxml2
 
 Requires: (anaconda-webui or anaconda-gui)
-Suggests: (anaconda-gui = %{version}-%{release} if (fedora-release-identity-server or fedora-release-identity-basic or fedora-release-identity-iot) else anaconda-webui)
+Suggests: (anaconda-gui = %{version}-%{release} if fedora-release-identity-iot else anaconda-webui)
 Requires: anaconda-tui = %{version}-%{release}
 
 %description
