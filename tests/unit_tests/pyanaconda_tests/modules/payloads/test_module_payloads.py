@@ -26,6 +26,7 @@ from unittest.mock import DEFAULT, Mock, create_autospec, patch
 import pytest
 
 from pyanaconda.core.constants import SOURCE_TYPE_LIVE_OS_IMAGE
+from pyanaconda.modules.common.constants.completeness import IncompletenessKind
 from pyanaconda.modules.common.containers import PayloadContainer, TaskContainer
 from pyanaconda.modules.common.errors.general import UnavailableValueError
 from pyanaconda.modules.common.errors.payload import (
@@ -188,7 +189,8 @@ class PayloadsInterfaceTestCase(TestCase):
         with pytest.raises(ValueError):
             self.payload_interface.CreateSource("NotASource")
 
-    def test_is_network_required(self):
+    @patch_dbus_publish_object
+    def test_is_network_required(self, publisher):
         """Test the IsNetworkRequired method."""
         assert self.payload_interface.IsNetworkRequired() is False
 
@@ -202,7 +204,8 @@ class PayloadsInterfaceTestCase(TestCase):
 
         assert self.payload_interface.IsNetworkRequired() is True
 
-    def test_calculate_required_space(self):
+    @patch_dbus_publish_object
+    def test_calculate_required_space(self, publisher):
         """Test the CalculateRequiredTest method."""
         # default
         assert self.payload_interface.CalculateRequiredSpace() == 0
@@ -227,7 +230,8 @@ class PayloadsInterfaceTestCase(TestCase):
         assert self.payload_interface.CalculateRequiredSpace() == 1024 * 1024 * 1024 + 1000
 
 
-    def test_get_kernel_version_list(self):
+    @patch_dbus_publish_object
+    def test_get_kernel_version_list(self, publisher):
         """Test the GetKernelVersionList method."""
         assert self.payload_interface.GetKernelVersionList() == []
 
@@ -532,3 +536,85 @@ class PayloadSharedTasksTest(TestCase):
         tear_down_task1.run.assert_called_once()
         tear_down_task2.run.assert_called_once()
         tear_down_task3.run.assert_called_once()
+
+
+class PayloadsCompletenessTestCase(TestCase):
+    """Test the completeness of the Payloads module."""
+
+    def setUp(self):
+        self.payload_module = PayloadsService()
+
+    def _activate(self, payload_type=PayloadType.LIVE_IMAGE):
+        payload = self.payload_module.create_payload(payload_type)
+        self.payload_module.activate_payload(payload)
+        return payload
+
+    def _run_set_up(self, payload, fails=False):
+        task = payload.set_up_sources_with_task()
+
+        def run():
+            if fails:
+                raise SourceSetupError("Broken.")
+
+        task.run = run
+        task.run_with_signals()
+
+    def test_no_active_payload_is_busy(self):
+        """Without an active payload, the module is busy, not unconfigured."""
+        reasons = self.payload_module.incompleteness
+        assert [r.id for r in reasons] == ["payloads.no-active-payload"]
+        assert reasons[0].kind == IncompletenessKind.BUSY
+        assert self.payload_module.complete is False
+
+    @patch_dbus_publish_object
+    def test_sources_not_set_up_is_busy(self, publisher):
+        """Before anybody sets up the sources, the module is busy."""
+        self._activate()
+
+        reasons = self.payload_module.incompleteness
+        assert [r.id for r in reasons] == ["payloads.setting-up-sources"]
+        assert reasons[0].kind == IncompletenessKind.BUSY
+
+    @patch_dbus_publish_object
+    def test_running_set_up_is_busy(self, publisher):
+        """While a set up is running, the module is busy."""
+        payload = self._activate()
+        task = payload.set_up_sources_with_task()
+        observed = []
+        task.run = lambda: observed.extend(self.payload_module.incompleteness)
+        task.run_with_signals()
+
+        assert [r.id for r in observed] == ["payloads.setting-up-sources"]
+        assert self.payload_module.incompleteness == []
+
+    @patch_dbus_publish_object
+    def test_set_up_succeeded_is_complete(self, publisher):
+        """Once the sources are set up, the module is complete."""
+        payload = self._activate()
+        self._run_set_up(payload)
+
+        assert self.payload_module.incompleteness == []
+        assert self.payload_module.complete is True
+
+    @patch_dbus_publish_object
+    def test_set_up_failed_is_invalid(self, publisher):
+        """A failed set up will not resolve itself, so it is invalid."""
+        payload = self._activate()
+
+        with pytest.raises(SourceSetupError):
+            self._run_set_up(payload, fails=True)
+
+        reasons = self.payload_module.incompleteness
+        assert [r.id for r in reasons] == ["payloads.source-setup-failed"]
+        assert reasons[0].kind == IncompletenessKind.INVALID
+
+    @patch_dbus_publish_object
+    def test_completeness_changes_are_published(self, publisher):
+        """The completeness is re-published when the set up changes it."""
+        payload = self._activate()
+
+        emitted = []
+        self.payload_module.completeness_changed.connect(lambda: emitted.append(True))
+        self._run_set_up(payload)
+
+        assert emitted

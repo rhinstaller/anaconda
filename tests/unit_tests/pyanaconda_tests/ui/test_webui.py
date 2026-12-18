@@ -384,3 +384,64 @@ class SimpleWebUITestCase(unittest.TestCase):
 
             mocked_watch_process.assert_not_called()
             mocked_create_main_loop.assert_not_called()
+
+
+class WebUIInstallationEndTestCase(unittest.TestCase):
+    """Test the exit at the end of an automated installation."""
+
+    def setUp(self):
+        self.intf = CockpitUserInterface(None, None, 0)
+        self.intf._main_loop = Mock(spec=["quit", "run"])
+
+    def _check(self, status, action=-1):
+        """Check the end with the given status and kickstart reboot action."""
+        from pyanaconda.modules.common.structures.reboot import RebootData
+
+        reboot_data = RebootData()
+        reboot_data.action = action
+
+        with patch("pyanaconda.modules.common.constants.services.BOSS.get_proxy") as boss, \
+                patch("pyanaconda.modules.common.constants.services.RUNTIME.get_proxy") as runtime:
+            boss.return_value.InstallationStatus = status
+            runtime.return_value.Reboot = RebootData.to_structure(reboot_data)
+            return self.intf._check_installation_end()
+
+    def test_running_keeps_checking(self):
+        """Test that a running installation is checked again."""
+        assert self._check("running") is True
+        self.intf._main_loop.quit.assert_not_called()
+
+    def test_succeeded_with_reboot_exits(self):
+        """Test that an explicit reboot in the kickstart exits."""
+        from pykickstart.constants import KS_REBOOT, KS_SHUTDOWN
+
+        for action in (KS_REBOOT, KS_SHUTDOWN):
+            self.intf._main_loop.quit.reset_mock()
+            assert self._check("succeeded", action) is False
+            self.intf._main_loop.quit.assert_called_once_with()
+
+    def test_succeeded_without_reboot_stays(self):
+        """Test that no explicit reboot in the kickstart stays."""
+        from pykickstart.constants import KS_WAIT
+
+        for action in (-1, KS_WAIT):
+            assert self._check("succeeded", action) is False
+            self.intf._main_loop.quit.assert_not_called()
+
+    def test_failed_stays(self):
+        """Test that a failure stays on screen, even with an explicit reboot."""
+        from pykickstart.constants import KS_REBOOT
+
+        assert self._check("failed", KS_REBOOT) is False
+        self.intf._main_loop.quit.assert_not_called()
+
+    @patch("pyanaconda.ui.webui.timeout_add_seconds")
+    def test_watch_only_automated(self, timeout_add_seconds):
+        """Test that only an automated installation is watched."""
+        with patch("pyanaconda.flags.flags.automatedInstall", False):
+            self.intf._watch_installation_end()
+        timeout_add_seconds.assert_not_called()
+
+        with patch("pyanaconda.flags.flags.automatedInstall", True):
+            self.intf._watch_installation_end()
+        timeout_add_seconds.assert_called_once()

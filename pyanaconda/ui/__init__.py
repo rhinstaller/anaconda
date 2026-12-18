@@ -69,6 +69,11 @@ class UserInterface:
 
     paths = PathDict({})
 
+    # Can this interface attach to an installation that the headless driver
+    # started? An interface that always starts the installation itself must
+    # leave this False, or the installation would be started twice.
+    supports_headless_driver = False
+
     @property
     def tty_num(self):
         """Returns the number of tty the UserInterface is running on."""

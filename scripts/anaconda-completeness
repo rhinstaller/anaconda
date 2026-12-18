@@ -1,0 +1,234 @@
+#!/usr/bin/python3
+#
+# anaconda-completeness: Show whether the installation can start.
+#
+# Asks the Boss over the Anaconda bus, without any client. Only dasbus is
+# needed, so it works even if the installed pyanaconda does not match.
+#
+# Copyright (C) 2026 Red Hat, Inc.
+#
+# This copyrighted material is made available to anyone wishing to use,
+# modify, copy, or redistribute it subject to the terms and conditions of
+# the GNU General Public License v.2, or (at your option) any later version.
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY expressed or implied, including the implied warranties of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General
+# Public License for more details.  You should have received a copy of the
+# GNU General Public License along with this program; if not, write to the
+# Free Software Foundation, Inc., 31 Milk Street #960789 Boston, MA
+# 02196 USA.  Any Red Hat trademarks that are incorporated in the
+# source code or documentation are not subject to the GNU General Public
+# License and may only be used or replicated with the express permission of
+# Red Hat, Inc.
+#
+"""Show whether the installation can start, as the modules report it.
+
+Exit status:
+  0  ready to install
+  1  not ready, and waiting will not help
+  2  not settled yet: something is busy
+  3  cannot ask the Boss
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+BUS_ADDRESS_FILE = "/run/anaconda/bus.address"
+BUS_ADDRESS_ENV = "DBUS_ANACONDA_SESSION_BUS_ADDRESS"
+
+BOSS_SERVICE = "org.fedoraproject.Anaconda.Boss"
+BOSS_PATH = "/org/fedoraproject/Anaconda/Boss"
+
+EXIT_READY = 0
+EXIT_NOT_READY = 1
+EXIT_BUSY = 2
+EXIT_ERROR = 3
+
+
+def native(value):
+    """Turn a DBus value into plain Python values, recursively."""
+    if hasattr(value, "unpack"):
+        value = value.unpack()
+
+    if isinstance(value, dict):
+        return {key: native(item) for key, item in value.items()}
+
+    if isinstance(value, (list, tuple)):
+        return [native(item) for item in value]
+
+    return value
+
+
+def find_bus_address():
+    """Find the address of the Anaconda bus."""
+    if os.environ.get(BUS_ADDRESS_ENV):
+        return os.environ[BUS_ADDRESS_ENV]
+
+    with open(BUS_ADDRESS_FILE, "rt") as f:
+        return f.read().strip()
+
+
+def get_boss(address):
+    """Get a proxy of the Boss."""
+    from dasbus.connection import AddressedMessageBus
+
+    bus = AddressedMessageBus(address)
+    return bus.get_proxy(BOSS_SERVICE, BOSS_PATH)
+
+
+def read_status(boss):
+    """Read the status from the Boss.
+
+    :return: a dictionary with plain values
+    """
+    reasons = native(boss.BlockingReasons)
+    modules = native(boss.CollectCompleteness())
+    busy = [r for r in reasons if r.get("kind") == "busy"]
+
+    return {
+        "installation-status": native(boss.InstallationStatus),
+        "ready-to-install": bool(native(boss.ReadyToInstall)),
+        "settled": not busy,
+        "blocking-reasons": reasons,
+        "modules": modules,
+    }
+
+
+def get_exit_code(status):
+    """Get the exit code for the status."""
+    if not status["settled"]:
+        return EXIT_BUSY
+
+    if status["ready-to-install"]:
+        return EXIT_READY
+
+    return EXIT_NOT_READY
+
+
+def format_status(status, show_all=False):
+    """Format the status for humans.
+
+    :param status: a status from read_status
+    :param show_all: show also the complete modules
+    :return: a string
+    """
+    if not status["settled"]:
+        verdict = "NOT SETTLED (something is busy, ask again)"
+    elif status["ready-to-install"]:
+        verdict = "READY TO INSTALL"
+    else:
+        verdict = "NOT READY (waiting will not help)"
+
+    lines = [
+        "Installation status: {}".format(status["installation-status"]),
+        "Verdict:             {}".format(verdict),
+        "",
+        "Blocking reasons:",
+    ]
+
+    if not status["blocking-reasons"]:
+        lines.append("  none")
+
+    for reason in status["blocking-reasons"]:
+        lines.append("  [{}] {}: {} - {}".format(
+            reason.get("kind", "?"),
+            short_name(reason.get("module-name", "")),
+            reason.get("id", "?"),
+            reason.get("message", ""),
+        ))
+
+    lines += ["", "Modules:"]
+
+    for module in sorted(status["modules"], key=lambda m: m.get("dbus-service-name", "")):
+        if module.get("complete") and not show_all:
+            continue
+
+        reasons = module.get("reasons", [])
+        lines.append("  {:<20} {:<10} {:<14} {}".format(
+            short_name(module.get("dbus-service-name", "")),
+            "complete" if module.get("complete") else "INCOMPLETE",
+            "mandatory" if module.get("mandatory") else "optional",
+            ", ".join("[{}] {}".format(r.get("kind", "?"), r.get("id", "?")) for r in reasons),
+        ))
+
+    complete = sum(1 for m in status["modules"] if m.get("complete"))
+    if not show_all and complete:
+        lines.append("  ({} complete modules hidden, use --all)".format(complete))
+
+    return "\n".join(lines)
+
+
+def short_name(service_name):
+    """Shorten a DBus service name for display."""
+    return service_name.rsplit(".", 1)[-1] or "?"
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Show whether the installation can start, as the modules report it.",
+        epilog=__doc__.split("\n\n", 1)[1],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--json", action="store_true",
+                        help="print the raw status as JSON")
+    parser.add_argument("--all", action="store_true",
+                        help="show also the modules that are complete")
+    parser.add_argument("--watch", metavar="SECONDS", type=float, nargs="?", const=2.0,
+                        help="repeat every SECONDS (default 2) until interrupted")
+    parser.add_argument("--wait", action="store_true",
+                        help="repeat until the system is settled, then exit with its status")
+    parser.add_argument("--address",
+                        help="address of the Anaconda bus (default: from {})".format(
+                            BUS_ADDRESS_FILE))
+    return parser.parse_args(argv)
+
+
+def show(boss, args):
+    """Read and print the status once.
+
+    :return: the exit code
+    """
+    status = read_status(boss)
+
+    if args.json:
+        print(json.dumps(status, indent=2, sort_keys=True))
+    else:
+        print(format_status(status, show_all=args.all))
+
+    return get_exit_code(status)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+
+    try:
+        boss = get_boss(args.address or find_bus_address())
+
+        if not args.watch and not args.wait:
+            return show(boss, args)
+
+        interval = args.watch or 2.0
+
+        while True:
+            if not args.json:
+                print("\033[2J\033[H" if args.watch else "", end="")
+                print(time.strftime("%H:%M:%S"))
+
+            code = show(boss, args)
+
+            if args.wait and code != EXIT_BUSY:
+                return code
+
+            time.sleep(interval)
+
+    except KeyboardInterrupt:
+        return EXIT_ERROR
+    except Exception as e:  # pylint: disable=broad-except
+        print("Cannot ask the Boss: {}".format(e), file=sys.stderr)
+        return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

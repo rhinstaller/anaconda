@@ -20,11 +20,13 @@
 from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core.configuration.anaconda import conf
 from pyanaconda.core.dbus import DBus
+from pyanaconda.core.i18n import _
 from pyanaconda.core.signal import Signal
 from pyanaconda.core.users import guess_username
 from pyanaconda.modules.common.base import KickstartService
 from pyanaconda.modules.common.constants.services import USERS
 from pyanaconda.modules.common.containers import TaskContainer
+from pyanaconda.modules.common.structures.completeness import IncompletenessReason
 from pyanaconda.modules.common.structures.group import GroupData
 from pyanaconda.modules.common.structures.sshkey import SshKeyData
 from pyanaconda.modules.common.structures.user import UserData
@@ -70,6 +72,38 @@ class UsersService(KickstartService):
 
         self._rootpw_seen = False
 
+        # Completeness depends on the root password and on whether some
+        # other admin user exists, so both have to re-publish it.
+        self.root_password_is_set_changed.connect(self.notify_completeness_changed)
+        self.root_account_locked_changed.connect(self.notify_completeness_changed)
+        self.can_change_root_password_changed.connect(self.notify_completeness_changed)
+        self.users_changed.connect(self.notify_completeness_changed)
+        self.record_initial_completeness()
+
+    @property
+    def incompleteness(self):
+        """Reasons why this module is not ready to install.
+
+        The installation needs some way to administer the system. The rule
+        used to be split between the spoke's completed ("is the root
+        password set") and its mandatory ("unless an admin user exists"),
+        but both facts belong to this module, so it is one question here.
+
+        A kickstart that configures root explicitly, even only to lock it,
+        has made the decision; the user interfaces never asked again then.
+
+        :return: a list of IncompletenessReason
+        """
+        if self.root_password_is_set or self.check_admin_user_exists or self._rootpw_seen:
+            return []
+
+        return [
+            IncompletenessReason.for_unconfigured(
+                "users.no-admin-user",
+                _("No root password is set and no administrator user exists."),
+            )
+        ]
+
     def publish(self):
         """Publish the module."""
         TaskContainer.set_namespace(USERS.namespace)
@@ -92,8 +126,9 @@ class UsersService(KickstartService):
             self.set_root_account_locked(True)
         # if password was set in kickstart it can't be changed by default
         if data.rootpw.seen:
-            self.set_can_change_root_password(False)
+            # Set before the signal below, which re-publishes the completeness.
             self._rootpw_seen = True
+            self.set_can_change_root_password(False)
 
         user_data_list = []
         for user_ksdata in data.user.userList:
