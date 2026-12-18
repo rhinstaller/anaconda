@@ -46,13 +46,20 @@ class BootloaderInterface(KickstartModuleInterfaceTemplate):
         self.watch_property("IsPasswordSet", self.implementation.password_is_set_changed)
 
     def GetDefaultType(self) -> Str:
-        """Get the default type of the boot loader.
-
-        FIXME: This is a temporary workaround for UI.
-
-        :return: a name of a boot loader type
-        """
+        """Get the name of the selected boot loader type."""
         return self.implementation.get_default_type().value
+
+    def GetSelectableTypes(self) -> List[Str]:
+        """Get the boot loader types available for interactive selection."""
+        return [t.value for t in self.implementation.get_selectable_types()]
+
+    def SetDefaultType(self, name: Str):
+        """Select a boot loader type and invalidate the partitioning plan if the type changes.
+
+        :param name: a name returned by GetSelectableTypes
+        :raise BootloaderConfigurationError: if the type is unavailable for this installation
+        """
+        self.implementation.select_type(name)
 
     @property
     def BootloaderMode(self) -> Int:
