@@ -525,7 +525,7 @@ def parse_kickstart(ks_path, strict_mode=False):
 
 
 def initialize_system_clock():
-    """Initialize the system clock."""
+    """Initialize the system clock and then start time synchronization."""
     if not conf.system.can_initialize_system_clock:
         log.debug("Skip the clock initialization.")
         return
@@ -533,30 +533,23 @@ def initialize_system_clock():
     if not is_module_available(TIMEZONE):
         return
 
-    from pyanaconda.timezone import time_initialize
-    timezone_proxy = TIMEZONE.get_proxy()
-
     thread_manager.add_thread(
         name=THREAD_TIME_INIT,
-        target=time_initialize,
-        args=(timezone_proxy,)
+        target=_initialize_system_clock,
+        args=(TIMEZONE.get_proxy(),)
     )
 
 
-def start_chronyd():
-    """Start the NTP daemon chronyd.
+def _initialize_system_clock(timezone_proxy):
+    """Finish all RTC-based clock adjustments before starting chronyd."""
+    from pyanaconda.timezone import NTP_SERVICE, time_initialize
 
-    Set up NTP servers and start NTP daemon if not requested otherwise.
-    """
-    if not conf.system.can_set_time_synchronization:
+    time_initialize(timezone_proxy)
+
+    if flags.rescue_mode or not conf.system.can_set_time_synchronization:
         log.debug("Skip the time synchronization.")
         return
 
-    if not is_module_available(TIMEZONE):
-        log.debug("Skip the time synchronization due to disabled module.")
-        return
-
-    timezone_proxy = TIMEZONE.get_proxy()
     enabled = timezone_proxy.NTPEnabled
     servers = TimeSourceData.from_structure_list(
         timezone_proxy.TimeSources
@@ -566,7 +559,7 @@ def start_chronyd():
         ntp.save_servers_to_config(servers)
 
     if enabled:
-        start_service("chronyd")
+        start_service(NTP_SERVICE)
 
 
 def activate_keyboard(opts):

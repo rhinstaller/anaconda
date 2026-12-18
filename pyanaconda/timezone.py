@@ -94,10 +94,7 @@ def time_initialize(timezone_proxy):
         bootloader_proxy = STORAGE.get_proxy(BOOTLOADER)
         timezone_proxy.IsUTC = not bootloader_proxy.DetectWindows()
 
-    # The RTC is only a fallback source of time, so never let it overwrite a
-    # clock that chronyd has already synchronized over the network. We can get
-    # here long after chronyd was started, because guessing IsUTC above waits
-    # for the storage scan to finish.
+    # Do not overwrite time already synchronized by the installation environment.
     if is_system_clock_synchronized():
         log.debug("The system clock is already synchronized, "
                   "not setting it from the RTC.")
