@@ -93,6 +93,7 @@ def time_initialize(timezone_proxy):
         thread_manager.wait(THREAD_STORAGE)
         bootloader_proxy = STORAGE.get_proxy(BOOTLOADER)
         timezone_proxy.IsUTC = not bootloader_proxy.DetectWindows()
+        timezone_proxy.RTCHeuristic = True
 
     # The RTC is only a fallback source of time, so never let it overwrite a
     # clock that chronyd has already synchronized over the network. We can get
