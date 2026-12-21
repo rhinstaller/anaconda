@@ -140,10 +140,8 @@ class ManualPartitioningTask(NonInteractivePartitioningTask):
             # the old device and creates a new one with a different UUID
             mount_data.device_spec = device.device_id
 
-        # add "mounted" swaps to fstab
-        # Kickstart and TUI use the "none" mount point for swap devices,
-        # the Web UI uses the "swap" mount point.
-        if device.format.type == "swap" and mount_point in ("none", "swap"):
+        # Add explicitly assigned swap devices to fstab.
+        if device.format.type == "swap" and mount_point == "none":
             storage.add_fstab_swap(device)
 
         # only set mount points for mountable formats
