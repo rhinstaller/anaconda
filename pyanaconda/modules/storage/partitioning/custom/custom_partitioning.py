@@ -119,7 +119,7 @@ class CustomPartitioningTask(NonInteractivePartitioningTask):
             return
 
         log.debug("Looking for platform-specific requirements.")
-        requests = list(platform.partitions)
+        requests = storage.bootloader.get_partition_specs(platform.partitions)
 
         for request in requests[:]:
             if request.mountpoint != "/boot":

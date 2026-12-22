@@ -249,6 +249,10 @@ class BootLoader:
         self.errors = []
         self.warnings = []
 
+    def get_partition_specs(self, specs):
+        """Return the default partition requests for this boot loader."""
+        return specs
+
     #
     # disk list access
     #
