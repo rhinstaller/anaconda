@@ -77,6 +77,10 @@ class ManualPartitioningModule(PartitioningModule):
         data_list = []
 
         for request in self.requests:
+            # Gathered requests may include devices that were never assigned.
+            if not request.reformat and not request.mount_point:
+                continue
+
             mount_data = data.MountData()
             mount_data.mount_point = request.mount_point
 

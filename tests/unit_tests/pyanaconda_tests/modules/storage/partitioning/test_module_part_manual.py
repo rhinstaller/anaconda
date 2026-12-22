@@ -18,13 +18,15 @@
 # Red Hat Author(s): Vendula Poncova <vponcova@redhat.com>
 #
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 from blivet.devices import DiskDevice, StorageDevice
 from blivet.flags import flags as blivet_flags
 from blivet.formats import get_format
 from blivet.size import Size
 from dasbus.typing import Bool, Str, get_variant
+from pykickstart.parser import KickstartParser
+from pykickstart.version import makeVersion
 
 from pyanaconda.modules.common.constants.objects import MANUAL_PARTITIONING
 from pyanaconda.modules.common.structures.partitioning import MountPointRequest
@@ -43,6 +45,32 @@ from tests.unit_tests.pyanaconda_tests import (
     check_task_creation,
     patch_dbus_publish_object,
 )
+
+
+class ManualPartitioningKickstartTestCase(unittest.TestCase):
+    """Test kickstart generation for manual partitioning requests."""
+
+    def test_unassigned_swap(self):
+        """Write the assigned swap using "none" and omit the unassigned swap."""
+        requests = [
+            _mount_point_request("vda4", "none", ""),
+            _mount_point_request("vda5", "", ""),
+        ]
+        module = ManualPartitioningModule()
+        module.on_storage_changed(create_storage())
+        for request in requests:
+            module.storage.devicetree._add_device(StorageDevice(
+                request.device_spec, size=Size("1 GiB"), fmt=get_format("swap")
+            ))
+        module.set_requests(requests)
+
+        data = makeVersion()
+        module.setup_kickstart(data)
+        parsed = makeVersion()
+        KickstartParser(parsed).readKickstartFromString(str(data))
+        assert [(entry.device, entry.mount_point) for entry in parsed.mount.mount_points] == [
+            ("/dev/vda4", "none"),
+        ]
 
 
 class ManualPartitioningInterfaceTestCase(unittest.TestCase):
@@ -340,18 +368,10 @@ class ManualPartitioningTaskTestCase(unittest.TestCase):
         assert home.format.options == "subvol=home"
 
     def test_swap_devices_added_to_fstab(self):
-        """Swap devices with the "none" and "swap" mount points are added to fstab.
-
-        The "none" mount point is used by kickstart and TUI,
-        the "swap" mount point is used by the Web UI.
-        """
+        """An existing swap device needs the "none" mount point to go into fstab."""
         swap_none = Mock()
         swap_none.format.type = "swap"
         swap_none.format.mountable = False
-
-        swap_webui = Mock()
-        swap_webui.format.type = "swap"
-        swap_webui.format.mountable = False
 
         swap_unassigned = Mock()
         swap_unassigned.format.type = "swap"
@@ -359,21 +379,16 @@ class ManualPartitioningTaskTestCase(unittest.TestCase):
 
         storage = _mock_storage_for_mount_devices({
             "dev_swap_none": swap_none,
-            "dev_swap_webui": swap_webui,
             "dev_swap_unassigned": swap_unassigned,
         })
         requests = [
             _mount_point_request("dev_swap_none", "none", ""),
-            _mount_point_request("dev_swap_webui", "swap", ""),
             # A request without a mount point does not use the swap device.
             _mount_point_request("dev_swap_unassigned", "", ""),
         ]
 
         ManualPartitioningTask(storage, requests)._configure_partitioning(storage)
 
-        storage.add_fstab_swap.assert_has_calls(
-            [call(swap_none), call(swap_webui)], any_order=True
-        )
         # Only the explicitly requested swaps are added to fstab, existing
         # swap partitions that were not assigned must be ignored (RHEL-61460).
-        assert storage.add_fstab_swap.call_count == 2
+        storage.add_fstab_swap.assert_called_once_with(swap_none)
