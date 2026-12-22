@@ -542,6 +542,22 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Tue Dec 22 2026 github-actions <github-actions@github.com> - 46.13-1
+- storage: Use VERSION from os-release for existing systems (kkoukiou)
+  Resolves: rhbz#2517193
+- storage: Detect existing systems with a discoverable root partition
+  (kkoukiou)
+  Resolves: rhbz#2517193
+- storage: Don't include the architecture in the name of existing systems
+  (kkoukiou)
+  Resolves: rhbz#2517193
+- storage: Show the OS name of existing systems without a version (kkoukiou)
+  Resolves: rhbz#2517193
+- storage: write swap devices with the "swap" mount point to fstab (rvykydal)
+- storage: add a profile option to limit autopart schemes (tfratrik)
+- startup: Start the user instance of systemd again in text mode (jstodola)
+- Suppress the PyGObject asyncio warning in the main installer (adamkankovsky)
+
 * Wed Dec 16 2026 github-actions <github-actions@github.com> - 46.12-1
 - fix(ostree): pass canonical sysroot path to systemd-tmpfiles (kkoukiou)
   Resolves: rhbz#2590518
