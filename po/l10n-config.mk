@@ -18,7 +18,7 @@
 # What to pull from the l10n repo when getting translations
 # This supports anything that git can use, but is intended to be a SHA of a commit that works.
 # This line must be always in the same format, because it is changed by automation.
-GIT_L10N_SHA ?= 69cb6361f55b549319185a6d788ef83f0f219798
+GIT_L10N_SHA ?= 050c352a0380cd6f3ea7977b7ef10e534d67ef2a
 
 # Localization repository location
 L10N_REPOSITORY ?= https://github.com/rhinstaller/anaconda-l10n.git
