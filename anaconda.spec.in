@@ -542,6 +542,8 @@ rm -rf \
 %{_prefix}/libexec/anaconda/dd_*
 
 %changelog
+* Tue Dec 29 2026 github-actions <github-actions@github.com> - 46.14-1
+
 * Tue Dec 22 2026 github-actions <github-actions@github.com> - 46.13-1
 - storage: Use VERSION from os-release for existing systems (kkoukiou)
   Resolves: rhbz#2517193
