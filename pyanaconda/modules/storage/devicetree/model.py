@@ -83,6 +83,10 @@ class InstallerStorage(Blivet):
 
         return self._bootloader
 
+    def reset_bootloader(self):
+        """Use the newly selected boot loader on the next access."""
+        self._bootloader = None
+
     @property
     def boot_device(self):
         root_device = self.mountpoints.get("/")

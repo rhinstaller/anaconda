@@ -784,13 +784,15 @@ you want to try.
 inst.sdboot
 ^^^^^^^^^^^^^
 
-Use systemd-boot as the bootloader. Note that there's no attempt to validate that
-this will work for your platform or anything; it assumes that if you ask for it,
-you want to try.
+Use systemd-boot as the bootloader for a package-based UEFI installation.
+Automatic partitioning and Kickstart ``reqpart`` request a 2 GB EFI System
+Partition mounted at ``/boot/efi``, with no separate ``/boot`` partition.
+If reusing an existing EFI System Partition, its total size must be at least
+1 GB, otherwise storage validation blocks installation. The same layout and
+size check apply to Kickstart ``bootloader --sdboot``.
 
-Note that this works only for package-based installations, where the bootloader can be chosen at
-install time. For live images, this can work only if the live image was built with systemd-boot
-instead of grub.
+When installing Fedora 46+, ``shim`` will also be installed as the first stage
+bootloader.
 
 .. inst.leavebootorder:
 

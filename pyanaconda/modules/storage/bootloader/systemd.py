@@ -15,6 +15,8 @@
 # License and may only be used or replicated with the express permission of
 # Red Hat, Inc.
 #
+from blivet.size import Size
+
 from pyanaconda.anaconda_loggers import get_module_logger
 from pyanaconda.core import util
 from pyanaconda.core.configuration.anaconda import conf
@@ -24,6 +26,7 @@ from pyanaconda.core.path import join_paths
 from pyanaconda.core.product import get_product_name
 from pyanaconda.modules.common.constants.services import PAYLOADS
 from pyanaconda.modules.storage.bootloader.base import BootLoader, BootLoaderError
+from pyanaconda.modules.storage.partitioning.specification import PartSpec
 
 log = get_module_logger(__name__)
 
@@ -40,11 +43,7 @@ class SystemdBoot(BootLoader):
     Basically rather than trying to be another mini-os (like grub) and duplicate
     much of what UEFI provides, it simply utilizes the existing services.
 
-    Further, while we could keep stage1 (ESP) and stage2 (/boot) seperate it
-    simplifies things just to merge them and place the kernel/initrd on the
-    ESP. This requires a larger than normal ESP, but for now we assume that
-    this linux installer is creating the partitions, so where the space
-    is allocated doesn't matter.
+    Kernels and initrds are stored on the ESP rather than a separate /boot.
 
     """
     name = "SDBOOT"
@@ -59,6 +58,11 @@ class SystemdBoot(BootLoader):
     stage2_max_end = None
     stage2_is_valid_stage1 = True
     stage2_required = False
+
+    def get_partition_specs(self, specs):
+        """Request a 2 GB EFI System Partition without a separate /boot partition."""
+        esp = PartSpec(mountpoint="/boot/efi", fstype="efi", size=Size("2 GB"))
+        return [esp] + [spec for spec in specs if spec.mountpoint not in ("/boot", "/boot/efi")]
 
     #
     # configuration
@@ -78,17 +82,25 @@ class SystemdBoot(BootLoader):
 
     def check(self):
         """Verify the bootloader configuration."""
-        if self._get_payload_type() != PAYLOAD_TYPE_DNF:
+        if self.get_payload_type() != PAYLOAD_TYPE_DNF:
             self.errors.append(_(
                 "Systemd-boot cannot be utilized with the current type of payload. "
                 "Choose an installation media that supports package installation."
             ))
             return False
 
+        esp = self.stage1_device
+        if esp is not None and esp.exists and esp.size < Size("1 GB"):
+            self.errors.append(_(
+                "The existing EFI System Partition on {device} must be at least 1 GB "
+                "to install systemd-boot."
+            ).format(device=esp.name))
+            return False
+
         return super().check()
 
     @staticmethod
-    def _get_payload_type():
+    def get_payload_type():
         """Get the type of the active payload."""
         payloads_proxy = PAYLOADS.get_proxy()
         object_path = payloads_proxy.ActivePayload
@@ -117,19 +129,14 @@ class SystemdBoot(BootLoader):
         config_path = join_paths(conf.target.system_root, "/etc/kernel/cmdline")
         log.info("systemd.py: write_config systemd commandline : %s ", config_path)
         with open(config_path, "w") as config:
-            args = str(self.boot_args)
-            log.info("systemd.py: systemd used boot args: %s ", args)
-
-            # pick up the UUID of the mounted rootfs,
-            root_uuid = util.execWithCapture("findmnt", [ "-sfn", "-oUUID", "/" ],
-                                             root=conf.target.system_root)
-            args += " root=UUID=" + root_uuid
-
-            for image in self.images:
-                if image.device.type == "btrfs subvolume":
-                    args += "rootflags=subvol=" + image.device.name
-
-            config.write(args)
+            rc, root_uuid = util.execProgram("findmnt", ["-sfn", "-oUUID", "/"],
+                                             root=conf.target.system_root, filter_stderr=True)
+            if rc or not root_uuid.strip():
+                raise BootLoaderError(_("Could not identify the installed root filesystem."))
+            args = [str(self.boot_args), "root=UUID=" + root_uuid.strip()]
+            if self.default and self.default.device.type == "btrfs subvolume":
+                args.append("rootflags=subvol=" + self.default.device.name)
+            config.write(" ".join(filter(None, args)) + "\n")
 
         # rather than creating a mess in python lets just
         # write the options above, and run a script which will merge the
@@ -137,7 +144,7 @@ class SystemdBoot(BootLoader):
         # settings and the kernel-install recovery/etc options.
         rc = util.execWithRedirect(
             "/usr/sbin/updateloaderentries",
-            [" "],
+            [],
             root=conf.target.system_root
         )
         if rc:

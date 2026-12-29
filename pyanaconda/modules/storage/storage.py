@@ -134,6 +134,7 @@ class StorageService(KickstartService):
         self._disk_selection_module.protected_devices_changed.connect(
             self.on_protected_devices_changed
         )
+        self._bootloader_module.default_type_changed.connect(self._on_bootloader_type_changed)
 
         # After connecting modules to signals, create the initial
         # storage model. It will be propagated to all modules.
@@ -353,6 +354,11 @@ class StorageService(KickstartService):
         self._set_storage_playground(None)
         self._set_applied_partitioning(None)
         self.partitioning_reset.emit()
+
+    def _on_bootloader_type_changed(self):
+        # Partitioning playgrounds are copies, each with its own cached boot loader.
+        self._current_storage.reset_bootloader()
+        self.reset_partitioning()
 
     def get_default_partitioning_scheme(self):
         """Get the default automatic partitioning scheme name."""
