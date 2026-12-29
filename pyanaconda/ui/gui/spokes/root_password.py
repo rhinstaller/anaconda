@@ -142,6 +142,11 @@ class PasswordSpoke(FirstbootSpokeMixIn, NormalSpoke, GUISpokeInputCheckHandler)
         self._password_bar.add_offset_value("low", 2)
         self._password_bar.add_offset_value("medium", 3)
         self._password_bar.add_offset_value("high", 4)
+        # Remove the "full" offset (value 1.0) added by default by GTK.
+        # It is not overridden above, so a score of 1 would hit the
+        # "full" style class and the bar would be colored green
+        # instead of red.
+        self._password_bar.remove_offset_value("full")
 
         # Send ready signal to main event loop
         hubQ.send_ready(self.__class__.__name__)
