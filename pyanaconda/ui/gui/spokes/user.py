@@ -369,6 +369,11 @@ class UserSpoke(FirstbootSpokeMixIn, NormalSpoke, GUISpokeInputCheckHandler):
         self.password_bar.add_offset_value("low", 2)
         self.password_bar.add_offset_value("medium", 3)
         self.password_bar.add_offset_value("high", 4)
+        # Remove the "full" offset (value 1.0) added by default by GTK.
+        # It is not overridden above, so a score of 1 would hit the
+        # "full" style class and the bar would be colored green
+        # instead of red.
+        self.password_bar.remove_offset_value("full")
 
         # Modify the GUI based on the kickstart and policy information
         # This needs to happen after the input checks have been created, since

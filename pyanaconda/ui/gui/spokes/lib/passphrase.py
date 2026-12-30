@@ -60,6 +60,11 @@ class PassphraseDialog(GUIObject):
         self._strength_bar.add_offset_value("low", 2)
         self._strength_bar.add_offset_value("medium", 3)
         self._strength_bar.add_offset_value("high", 4)
+        # Remove the "full" offset (value 1.0) added by default by GTK.
+        # It is not overridden above, so a score of 1 would hit the
+        # "full" style class and the bar would be colored green
+        # instead of red.
+        self._strength_bar.remove_offset_value("full")
 
         # Setup the password checker for passphrase checking
         self._checker = input_checking.PasswordChecker(
