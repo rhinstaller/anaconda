@@ -538,7 +538,7 @@ inst.text
 ^^^^^^^^^
 
 Run the installer using a limited text-based UI. Unless you're using a
-kickstart file this probably isn't a good idea; you should use VNC instead.
+kickstart file this probably isn't a good idea; you should use ``inst.rdp`` instead.
 
 .. inst.noninteractive
 
@@ -565,7 +565,7 @@ inst.rdp
 
 Enable Remote Desktop Protocol-controlled installation. You will need to connect to
 the machine using an RDP client application. An RDP install implies that the installed
-system will boot up in in multiuser.target instead of to the graphical login screen.
+system will boot up in multiuser.target instead of to the graphical login screen.
 
 Multiple RDP clients can connect.
 
